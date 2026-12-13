@@ -5,18 +5,7 @@
   "h": 40
  },
  "note": "sheet=横条图(50x40/帧);start/frameCount=帧段;fps=播放帧率;loop=是否循环;over=叠层(静态贴图先画,动画帧叠上);blinks=id↔alt 2秒闪烁对",
- "entries": [
-  {
-   "id": 20,
-   "sheet": "CloudBlock.png",
-   "start": 0,
-   "frameCount": 6,
-   "fps": 30,
-   "loop": true,
-   "over": false,
-   "note": "云絮循环 kCloudClip"
-  }
- ],
+ "entries": [],
  "blinks": [
   {
    "id": 27,

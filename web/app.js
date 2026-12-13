@@ -460,22 +460,20 @@ function themeColourFor(id, lv) {
 }
 
 // 立方体贴图四周有透明留白(草地毛边/描边),直接 128→格子会露出背景形成缝隙。
-// 量出每边"不透明主体"的起点,把主体撑满格子,毛边自然叠到相邻格子上(与游戏内一致)。
-const cubeMarginCache = new Map();   // style -> {l,r,t,b}(0..1)
-function cubeMargins(style) {
-  style = (style >= 0 && style < CUBE_STYLE_COUNT) ? style : 0;
-  if (cubeMarginCache.has(style)) return cubeMarginCache.get(style);
-  const s = getCubeStyle(style);
-  if (!s || s.state !== "ok") return null;
-  const w = s.img.naturalWidth, h = s.img.naturalHeight;
+// 量出每边"不透明主体"的起点(取中线采样),把主体撑满格子,毛边自然叠到相邻格子上。
+const imgMarginCache = new Map();
+function imageMargins(key, img) {
+  if (imgMarginCache.has(key)) return imgMarginCache.get(key);
+  if (!img) return null;
+  const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
   if (!w || !h) return null;
   const cv = document.createElement("canvas");
   cv.width = w; cv.height = h;
   const c = cv.getContext("2d", { willReadFrequently: true });
-  c.drawImage(s.img, 0, 0);
+  c.drawImage(img, 0, 0);
   const d = c.getImageData(0, 0, w, h).data;
   const A = (x, y) => d[(y * w + x) * 4 + 3];
-  // 从边缘往里找连续 6 像素不透明的起点(取中线采样,足够代表主体范围)
+  // 从边缘往里找连续 6 像素不透明的起点
   const findRun = (vals) => {
     for (let i = 0; i + 6 <= vals.length; i++) {
       let ok = true;
@@ -488,27 +486,49 @@ function cubeMargins(style) {
   const row = [], rowR = [], col = [], colR = [];
   for (let x = 0; x < w; x++) { row.push(A(x, cy)); rowR.push(A(w - 1 - x, cy)); }
   for (let y = 0; y < h; y++) { col.push(A(cx, y)); colR.push(A(cx, h - 1 - y)); }
-  const lim = 0.16;   // 留白超过 16% 的样式按 16% 处理,避免过度放大
+  const lim = 0.16;
   const m = {
     l: Math.min(lim, findRun(row) / w),
     r: Math.min(lim, findRun(rowR) / w),
     t: Math.min(lim, findRun(col) / h),
     b: Math.min(lim, findRun(colR) / h),
   };
-  cubeMarginCache.set(style, m);
+  imgMarginCache.set(key, m);
   return m;
 }
 
-// 方块之间的缝:贴图四周自带透明留白,直接把主体铺满格子,
-// 再垫一层"同图放大 + 压暗"的影子:缝隙里露出的是方块自己的暗边/毛边,而不是天空色。
+function cubeMargins(style) {
+  style = (style >= 0 && style < CUBE_STYLE_COUNT) ? style : 0;
+  if (imgMarginCache.has("style" + style)) return imgMarginCache.get("style" + style);
+  const s = getCubeStyle(style);
+  if (!s || s.state !== "ok") return null;
+  return imageMargins("style" + style, s.img);
+}
+
+// 方块在格子里的绘制矩形:主体铺满 + 纵向多 10%(底边对齐)、横向多 6%
+function cubeDrawRect(mg, cw, chh) {
+  let dx = 0, dy = 0, dw = cw, dh = chh;
+  if (mg) {
+    const kw = 1 - mg.l - mg.r, kh = 1 - mg.t - mg.b;
+    if (kw > 0.6 && kh > 0.6) {
+      dw = cw / kw; dh = chh / kh;
+      dx = -mg.l * dw; dy = -mg.t * dh;
+      const exX = 0.06, exY = 0.10;
+      dw *= 1 + exX; dh *= 1 + exY;
+      dy = chh - dh * (1 - mg.b);
+    }
+  }
+  return { dx, dy, dw, dh };
+}
+
+// 方块之间的缝:垫一层"同图放大 + 压暗"的影子,缝隙里露出方块自己的暗边,而不是天空色。
 const shadowCache = new Map();
-function shadowCube(style, colour) {
-  const key = style + "|" + colour;
+function shadowOf(key, src) {
   if (shadowCache.has(key)) return shadowCache.get(key);
-  const src = tintedCube(style, colour);
   if (!src) return null;
   const cv = document.createElement("canvas");
-  cv.width = src.width; cv.height = src.height;
+  cv.width = src.width || src.naturalWidth;
+  cv.height = src.height || src.naturalHeight;
   const c = cv.getContext("2d");
   c.drawImage(src, 0, 0);
   c.globalCompositeOperation = "source-atop";
@@ -518,33 +538,49 @@ function shadowCube(style, colour) {
   return cv;
 }
 
+// 游戏内 128x128 立体方块贴图(冰/岩浆/炸弹/王座/史莱姆/云;由 tools/gen_block3d.cjs 生成)
+const sprite3dCache = new Map();
+function getSprite3d(id) {
+  const p = window.BBT_SPRITE3D && window.BBT_SPRITE3D[id];
+  if (!p) return null;
+  let s = sprite3dCache.get(id);
+  if (s) return s;
+  s = { img: new Image(), state: "loading" };
+  sprite3dCache.set(id, s);
+  s.img.onload = () => { s.state = "ok"; themeVersion++; scheduleRender(); };
+  s.img.onerror = () => { s.state = "fail"; themeVersion++; scheduleRender(); };
+  s.img.src = p;
+  return s;
+}
+
+function drawCube3d(c2, id, sx, sy, cw, chh) {
+  const s = getSprite3d(id);
+  if (!s || s.state !== "ok") return false;
+  const mg = imageMargins("3d" + id, s.img);
+  const r = cubeDrawRect(mg, cw, chh);
+  const sh = shadowOf("3d" + id, s.img);
+  if (sh) {
+    const g = 0.10;
+    c2.drawImage(sh, sx + r.dx - r.dw * g / 2, sy + r.dy - r.dh * g / 2, r.dw * (1 + g), r.dh * (1 + g));
+  }
+  c2.drawImage(s.img, sx + r.dx, sy + r.dy, r.dw, r.dh);
+  return true;
+}
+
 // 画一个主题方块(含内容物叠加)。返回 true 表示已画。
 function drawThemeCube(c2, id, lv, sx, sy, cw, chh, withContent = true) {
   if (!lv || !THEME_IDS.has(id)) return false;
   const colour = themeColourFor(id, lv);
   const cv = tintedCube(lv.params[1], colour);
   if (!cv) return false;
-  // 主体铺满格子(前后面 + 侧面都在格子里),四周毛边压到邻居;
-  // 纵向多拉一点、右侧多伸一点,让下一行/左边的方块盖住接缝(与游戏里的叠压一致)
   const mg = cubeMargins(lv.params[1]);
-  let dx = sx, dy = sy, dw = cw, dh = chh;
-  if (mg) {
-    const kw = 1 - mg.l - mg.r, kh = 1 - mg.t - mg.b;
-    if (kw > 0.6 && kh > 0.6) {
-      dw = cw / kw; dh = chh / kh;
-      dx = sx - mg.l * dw; dy = sy - mg.t * dh;
-      const exX = 0.06, exY = 0.10;
-      dw *= 1 + exX; dh *= 1 + exY;
-      dy = sy + chh - dh * (1 - mg.b);
-    }
-  }
-  // 影子层(放大一点点,压在方块底下)
-  const sc = shadowCube(lv.params[1], colour);
-  if (sc) {
+  const r = cubeDrawRect(mg, cw, chh);
+  const sh = shadowOf(lv.params[1] + "|" + colour, cv);
+  if (sh) {
     const g = 0.10;
-    c2.drawImage(sc, dx - dw * g / 2, dy - dh * g / 2, dw * (1 + g), dh * (1 + g));
+    c2.drawImage(sh, sx + r.dx - r.dw * g / 2, sy + r.dy - r.dh * g / 2, r.dw * (1 + g), r.dh * (1 + g));
   }
-  c2.drawImage(cv, dx, dy, dw, dh);
+  c2.drawImage(cv, sx + r.dx, sy + r.dy, r.dw, r.dh);
   const content = withContent ? THEME_CONTENT[id] : null;
   if (content) {
     // 内容物贴图和方块同为 50x40 整格精灵,按整格铺满即可复现游戏里的比例
@@ -600,6 +636,7 @@ function drawCellSprite(c2, id, sx, sy, cw, chh, lv = currentLevel()) {
     }
   }
   if (yOff === 0 && drawThemeCube(c2, id, lv, sx, sy, cw, chh)) return { state: "ok" };
+  if (yOff === 0 && drawCube3d(c2, id, sx, sy, cw, chh)) return { state: "ok" };
   const s = getSprite(id);
   if (s && s.state === "ok") c2.drawImage(s.img, sx, sy + yOff, cw, chh);
   return s;
@@ -1275,7 +1312,11 @@ function buildMapCache(lv, rect) {
       }
       const did = blinkDisplayId(id);
       if (!did) continue;   // P5.2 假砖 27/28 闪烁目标态 = Air(getSprite(0)=null)
-      drawThemeCube(mctx, did, lv, sx, sy, cw, chh, false);
+      if (drawThemeCube(mctx, did, lv, sx, sy, cw, chh, false)) continue;
+      // 有立体贴图的方块:动画层没接管时按立方体铺格子
+      const ae = animEntryFor(did);
+      const animOn = ae && animSheetOk(ae) && !ae.over;
+      if (!animOn) drawCube3d(mctx, did, sx, sy, cw, chh);
     }
   }
 
@@ -1290,7 +1331,7 @@ function buildMapCache(lv, rect) {
       if (isCheckpointId(id)) continue;
       const did = blinkDisplayId(id);
       if (!did) continue;
-      if (THEME_IDS.has(did)) {
+      if (THEME_IDS.has(did) || (window.BBT_SPRITE3D && window.BBT_SPRITE3D[did])) {
         const content = THEME_CONTENT[did];
         if (content) {
           const s = getSprite(content);

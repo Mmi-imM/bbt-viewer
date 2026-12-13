@@ -296,6 +296,9 @@ window.BBTEditor = (() => {
 
   // ---------- 调色板 DOM ----------
   function spriteSrc(id) {
+    // 有游戏内立体贴图的方块(冰/岩浆/炸弹/王座/史莱姆/云)优先用立体图
+    const p3 = window.BBT_SPRITE3D && window.BBT_SPRITE3D[id];
+    if (p3) return p3;
     return "res/blockSprites/" + id.toString(16).toUpperCase().padStart(2, "0") + ".png";
   }
 
