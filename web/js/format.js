@@ -271,6 +271,53 @@
     return toFileBytes(model);
   }
 
+  // ---------- 关卡管理(P3) ----------
+  /*
+   * 新增一个关卡:取第一个未使用槽位,默认 30x20、timeLimit=60。
+   * 返回新关卡对象;已满 15 关或无空槽返回 null。
+   */
+  function addLevel(model, opts) {
+    const o = opts || {};
+    if (model.levels.filter(l => l.used).length >= SLOT_COUNT) return null;
+    const slot = model.levels.find(l => !l.used);
+    if (!slot) return null;
+    const w = Math.max(MIN_W, Math.min(MAX_W, o.w || 30));
+    const h = Math.max(MIN_H, Math.min(MAX_H, o.h || 20));
+    slot.used = true;
+    slot.w = w; slot.h = h;
+    slot.grid = new Uint8Array(w * h);
+    slot.tail = new Uint8Array(0);
+    slot.params = new Array(13).fill(0);
+    slot.params[11] = 60;                       // timeLimit 默认 60(存档最常见)
+    if (o.name != null) model.names[slot.index + 1] = String(o.name).slice(0, NAME_MAX_CHARS);
+    return slot;
+  }
+
+  /*
+   * 删除一个关卡:置 used=false(serialize 会把整槽清零),名字槽清空。
+   * 原本未使用的槽返回 false。
+   */
+  function removeLevel(model, slot) {
+    if (!slot || !slot.used) return false;
+    slot.used = false;
+    model.names[slot.index + 1] = "";
+    return true;
+  }
+
+  // 关卡名(名字槽 index+1)读写
+  function getLevelName(model, slot) { return model.names[slot.index + 1] || ""; }
+  function setLevelName(model, slot, name) {
+    model.names[slot.index + 1] = String(name || "").slice(0, NAME_MAX_CHARS);
+  }
+
+  // 槽位角色提示(游戏结构:10-11 Boss 限时、12-14 限时、15 隐藏;index 从 0 起)
+  function slotRole(index) {
+    if (index === 9 || index === 10) return "Boss(限时)";
+    if (index >= 11 && index <= 13) return "限时";
+    if (index === 14) return "隐藏";
+    return "";
+  }
+
   // ---------- 基础校验(P2 扩展完整规则表) ----------
   function validateLevel(lv) {
     const errs = [];
@@ -288,6 +335,7 @@
 
   return {
     parse, serialize, toFileBytes, createNewFile, validateLevel,
+    addLevel, removeLevel, getLevelName, setLevelName, slotRole,
     encodeHexText, hexToBytes, looksHexText, readNameAt, writeNameAt,
     HEADER_LEN, SLOT, SLOT_COUNT, NAME_SLOT_SIZE, NAME_MAX_CHARS,
     CONTENT_SIZE, FILE_SIZE, MIN_W, MAX_W, MIN_H, MAX_H, MAGIC, PARAM_FIELDS,

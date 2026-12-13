@@ -22,6 +22,7 @@
   <aside id="sidebar">
     <div id="sidebar-header">
       <div id="stats"></div>
+      <button id="btn-newfile" hidden title="新建一个空白地图文件(写入存档文件夹)">＋ 新建文件</button>
     </div>
     <div id="file-list">
       <div id="empty-state">
@@ -43,6 +44,12 @@
     <canvas id="view"></canvas>
     <div id="palette" hidden></div>
     <div id="infobar" hidden></div>
+    <div id="lv-props" hidden>
+      <label>名称 <input id="lp-name" maxlength="15" placeholder="(未命名)"></label>
+      <label>模式 <select id="lp-mode"></select></label>
+      <label>限时 <input id="lp-time" type="number" min="0" max="255" step="1"> 秒</label>
+      <span id="lp-role" class="badge"></span>
+    </div>
     <div id="tooltip"></div>
     <div id="hint">滚轮缩放 · 拖拽平移 · [ / ] 切换关卡 · PageUp/PageDown 切换文件</div>
     <div id="hint-edit" hidden>左键放置 · 右键擦除 · 方向键换方向 · E/Q 换变体 · TAB 吸管 · B 橡皮 · T 选择模式 · Ctrl+C/X/V 复制剪切粘贴 · Ctrl+Z/Y 撤销重做 · 中键平移</div>

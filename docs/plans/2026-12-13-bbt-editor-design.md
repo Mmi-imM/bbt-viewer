@@ -198,6 +198,20 @@ bbt-viewer/
 - `tests/selection.mjs` 20 项无头测试(DOM stub 模拟事件流)全绿;
   round-trip 30 / editor 23 / selection 20 全过;无头 Edge 截图确认缓存渲染路径正常。
 
+## P3 实现记录(2026-12-13)
+
+- `format.js` 新增关卡管理 API:`addLevel`(取首个空槽,默认 30×20、timeLimit=60,≤15 关)、
+  `removeLevel`(置 used=false → 序列化整槽清零)、`getLevelName/setLevelName`(名字槽 index+1,
+  截断 15 字符)、`slotRole`(槽 10-11=Boss 限时 / 12-14=限时 / 15=隐藏提示)。
+- UI:侧栏关卡条目悬停出现 ✏重命名 / 🗑删除;文件组底部「＋ 加关」(15 关时禁用);
+  右下角关卡属性栏(名称 / 游戏模式 0-8 下拉 / 限时秒数 / 槽位+角色徽标,仅可写时显示);
+  顶栏下方「＋ 新建文件」按钮(有目录句柄时显示,`createNewFile` → 写入文件夹 → 重扫,
+  有未保存改动先确认)。
+- `tests/levels.mjs` 44 项测试全绿(新建文件/加关/删关/改名/模式限时落盘/15 关上限/
+  hex-text 双编码往返/无改动最小差异);round-trip 30 / editor 23 / selection 20 复跑全过。
+- 无头 Edge 截图 + 控制台零错误验证(demo 态 P3 UI 正常)。
+- 待游戏内回归:新建文件是否被游戏目录扫描识别;bbt-backups/ 与 .bak 不干扰游戏。
+
 ## 风险与缓解
 
 1. **校验字段未知**(0x08–0x0B、魔数)→ 最小差异回写,不重算校验;momentummonster 证明宽容度

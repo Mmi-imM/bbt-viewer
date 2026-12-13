@@ -52,6 +52,59 @@ const btnSave = document.getElementById("btn-save");
 const paletteEl = document.getElementById("palette");
 const hintEl = document.getElementById("hint");
 const hintEditEl = document.getElementById("hint-edit");
+const btnNewfile = document.getElementById("btn-newfile");
+const lvPropsEl = document.getElementById("lv-props");
+const lpName = document.getElementById("lp-name");
+const lpMode = document.getElementById("lp-mode");
+const lpTime = document.getElementById("lp-time");
+const lpRole = document.getElementById("lp-role");
+
+// 模式下拉(0-8)
+(ASSETS.gameModes || []).forEach((m, i) => {
+  const o = document.createElement("option");
+  o.value = String(i);
+  o.textContent = `${i} ${m}`;
+  lpMode.appendChild(o);
+});
+
+// ---------- 关卡属性栏(P3) ----------
+function setLvProps() {
+  const e = currentEntry();
+  const lv = currentLevel();
+  const show = !!(e && lv && state.writable);
+  lvPropsEl.hidden = !show;
+  if (!show) return;
+  lpName.value = F.getLevelName(e.model, lv);
+  lpMode.value = String(lv.params[0]);
+  lpTime.value = String(lv.params[11]);
+  const role = F.slotRole(lv.index);
+  lpRole.textContent = `槽 ${lv.index + 1}${role ? " · " + role : ""}`;
+}
+
+lpName.addEventListener("change", () => {
+  const e = currentEntry(), lv = currentLevel();
+  if (!e || !lv) return;
+  F.setLevelName(e.model, lv, lpName.value);
+  markDirty(state.fileIdx);
+  buildSidebar(); markActive(); updateInfobar();
+  ED.status(`关卡名 → "${lpName.value.trim() || "(未命名)"}"`);
+});
+
+lpMode.addEventListener("change", () => {
+  const e = currentEntry(), lv = currentLevel();
+  if (!e || !lv) return;
+  lv.params[0] = clamp(parseInt(lpMode.value, 10) || 0, 0, 8);
+  markDirty(state.fileIdx);
+  bumpGrid(); scheduleRender(); updateInfobar();
+});
+
+lpTime.addEventListener("change", () => {
+  const e = currentEntry(), lv = currentLevel();
+  if (!e || !lv) return;
+  lv.params[11] = clamp(parseInt(lpTime.value, 10) || 0, 0, 255);
+  lpTime.value = String(lv.params[11]);
+  markDirty(state.fileIdx); updateInfobar();
+});
 
 function showError(msg) {
   errorEl.hidden = false;
@@ -403,11 +456,41 @@ function buildSidebar() {
       item.dataset.f = fi;
       item.dataset.l = li;
       const nm = levelName(e.model, lv);
-      item.textContent = nm ? `${li + 1}. ${nm}` : `${li + 1}. (未命名) ${lv.w}×${lv.h}`;
-      item.title = `关卡槽 ${lv.index + 1} · ${lv.w}×${lv.h} · 模式:${gameModeName(lv.params)}`;
+      const txt = document.createElement("span");
+      txt.className = "item-txt";
+      txt.textContent = nm ? `${li + 1}. ${nm}` : `${li + 1}. (未命名) ${lv.w}×${lv.h}`;
+      item.appendChild(txt);
+      item.title = `关卡槽 ${lv.index + 1} · ${lv.w}×${lv.h} · 模式:${gameModeName(lv.params)}` +
+        (F.slotRole(lv.index) ? ` · ${F.slotRole(lv.index)}` : "");
       item.addEventListener("click", () => loadLevel(fi, li));
+      // 关卡操作:重命名 / 删除(P3)
+      if (state.writable) {
+        const acts = document.createElement("span");
+        acts.className = "item-acts";
+        const ren = document.createElement("button");
+        ren.textContent = "✏"; ren.title = "重命名关卡";
+        ren.addEventListener("click", (ev) => { ev.stopPropagation(); renameLevel(e, fi, lv); });
+        const del = document.createElement("button");
+        del.textContent = "🗑"; del.title = "删除关卡";
+        del.addEventListener("click", (ev) => { ev.stopPropagation(); deleteLevel(e, fi, lv, li); });
+        acts.append(ren, del);
+        item.appendChild(acts);
+      }
       det.appendChild(item);
     });
+
+    // 加关(P3:≤15 关)
+    if (state.writable) {
+      const addRow = document.createElement("div");
+      addRow.className = "file-actions";
+      const addBtn = document.createElement("button");
+      addBtn.textContent = "＋ 加关";
+      addBtn.disabled = usedLevels(e.model).length >= 15;
+      addBtn.title = addBtn.disabled ? "已达 15 关上限" : "新增一个空白关卡";
+      addBtn.addEventListener("click", () => addLevelTo(e, fi));
+      addRow.appendChild(addBtn);
+      det.appendChild(addRow);
+    }
 
     // 解析警告
     if (e.model.warnings.length) {
@@ -427,6 +510,69 @@ function markActive() {
       +el.dataset.f === state.fileIdx && +el.dataset.l === state.levelIdx);
   });
 }
+
+// ---------- 关卡管理(P3):重命名 / 删除 / 加关 / 新建文件 ----------
+function renameLevel(e, fi, lv) {
+  const cur = F.getLevelName(e.model, lv);
+  const v = window.prompt(`关卡名(≤15 字符):`, cur);
+  if (v === null) return;
+  F.setLevelName(e.model, lv, v);
+  markDirty(fi);
+  buildSidebar(); markActive(); updateInfobar(); setLvProps();
+}
+
+async function deleteLevel(e, fi, lv, li) {
+  const nm = levelName(e.model, lv) || `(${li + 1})`;
+  const yes = await askConfirm(`删除关卡「${nm}」?(槽 ${lv.index + 1},可保存前用文件级备份恢复)`);
+  if (!yes) return;
+  F.removeLevel(e.model, lv);
+  markDirty(fi);
+  buildSidebar();
+  // 当前选中关卡被删 → 落到同文件剩余关卡
+  if (state.fileIdx === fi && state.levelIdx === li) {
+    const n = usedLevels(e.model).length;
+    loadLevel(fi, n ? Math.min(li, n - 1) : 0);
+  } else {
+    markActive();
+    if (currentEntry() === e) setLvProps();
+  }
+}
+
+function addLevelTo(e, fi) {
+  const slot = F.addLevel(e.model, {});
+  if (!slot) { ED.status("该文件已达 15 关上限"); return; }
+  markDirty(fi);
+  buildSidebar(); markActive();
+  const n = usedLevels(e.model).length;
+  loadLevel(fi, n - 1);
+  ED.status(`已加关(槽 ${slot.index + 1}),在属性栏设置名称/模式`);
+}
+
+async function newFile() {
+  if (!state.dirHandle) return;
+  const name = window.prompt("新文件名称(写入存档文件夹):", "New Map");
+  if (!name || !name.trim()) return;
+  const fname = name.trim();
+  try {
+    const bytes = F.createNewFile({ fileName: fname });
+    const fh = await state.dirHandle.getFileHandle(fname, { create: true });
+    const w = await fh.createWritable();
+    await w.write(bytes);
+    await w.close();
+    // 有未保存改动时先确认,再重扫目录
+    const dirtyN = state.entries.filter(en => en.model.dirty).length;
+    if (dirtyN && !(await askConfirm(`有 ${dirtyN} 个文件未保存,重扫目录会丢弃这些改动。继续?`))) {
+      ED.status(`已创建「${fname}」(未重扫,改动保留)`);
+      return;
+    }
+    await connectDir(state.dirHandle, state.folderName);
+    ED.status(`已新建「${fname}」`);
+  } catch (err) {
+    showError("新建文件失败:" + (err && err.message ? err.message : err));
+  }
+}
+
+btnNewfile.addEventListener("click", newFile);
 
 // ---------- 视口 ----------
 function topPad() {
@@ -858,6 +1004,22 @@ window.addEventListener("keydown", (e) => {
 });
 
 // ---------- 加载关卡 ----------
+function updateInfobar() {
+  const e = currentEntry();
+  if (!e) { infobar.hidden = true; return; }
+  const lvs = usedLevels(e.model);
+  const lv = lvs[state.levelIdx];
+  if (!lv) { infobar.hidden = true; return; }
+  const nm = levelName(e.model, lv);
+
+  let info = `${fileLabel(e)} — ${nm ? nm : "(未命名)"}(${state.levelIdx + 1}/${lvs.length}) — ${lv.w}×${lv.h} — 模式:${gameModeName(lv.params)}`;
+  const tl = lv.params[11];
+  if (tl > 0 && tl < 254) info += ` — 限时 ${tl}s`;
+  if (!magicOk(e.model)) info += "  ⚠ 魔数损坏";
+  infobar.hidden = false;
+  infobar.textContent = info;
+}
+
 function loadLevel(fi, li) {
   state.fileIdx = fi;
   state.levelIdx = li;
@@ -867,20 +1029,13 @@ function loadLevel(fi, li) {
   state.selDrag = null;
   tooltip.style.display = "none";
   markActive();
+  updateInfobar();
+  setLvProps();
 
+  // 预热贴图
   const e = state.entries[fi];
   const lvs = usedLevels(e.model);
   const lv = lvs[li];
-  const nm = levelName(e.model, lv);
-
-  let info = `${fileLabel(e)} — ${nm ? nm : "(未命名)"}(${li + 1}/${lvs.length}) — ${lv.w}×${lv.h} — 模式:${gameModeName(lv.params)}`;
-  const tl = lv.params[11];
-  if (tl > 0 && tl < 254) info += ` — 限时 ${tl}s`;
-  if (!magicOk(e.model)) info += "  ⚠ 魔数损坏";
-  infobar.hidden = false;
-  infobar.textContent = info;
-
-  // 预热贴图
   for (const id of new Set(lv.grid)) getSprite(id);
   const bgIdx = lv.params[3];
   if (bgIdx >= 0 && bgIdx < ASSETS.bg.length) getBg(ASSETS.bg[bgIdx] || null);
@@ -903,6 +1058,7 @@ function setEntries(entries, folderName, demo, dirHandle) {
   state.demo = !!demo;
   state.dirHandle = dirHandle || null;
   state.writable = entries.length > 0 && (demo || entries.every(e => e.handle));
+  btnNewfile.hidden = !state.dirHandle;      // 有文件夹句柄才能新建文件
   welcomeEl.hidden = entries.length > 0;
   infobar.hidden = true;
   ED.clearUndo();
