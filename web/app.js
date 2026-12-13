@@ -24,6 +24,7 @@ const state = {
   writable: false,           // 可写(有句柄)或演示快照
   edit: false,               // 编辑模式
   stroke: null,              // {erase:bool, pushed:bool} 当前笔画
+  dirHandle: null,           // 可写文件夹句柄(保存用)
 };
 
 // ---------- DOM ----------
@@ -42,6 +43,7 @@ const btnPick = document.getElementById("btn-pick");
 const btnReauth = document.getElementById("btn-reauth");
 const btnDemo = document.getElementById("btn-demo");
 const btnEdit = document.getElementById("btn-edit");
+const btnSave = document.getElementById("btn-save");
 const paletteEl = document.getElementById("palette");
 const hintEl = document.getElementById("hint");
 const hintEditEl = document.getElementById("hint-edit");
@@ -129,8 +131,45 @@ function gameModeName(params) {
 // ---------- 编辑模式(P2) ----------
 function markDirty(fi) {
   const e = state.entries[fi];
-  if (e) { e.model.dirty = true; buildSidebar(); markActive(); }
+  if (e) { e.model.dirty = true; buildSidebar(); markActive(); updateSaveBtn(); }
 }
+
+function updateSaveBtn() {
+  const n = state.entries.filter(e => e.model.dirty && e.handle).length;
+  btnSave.hidden = !(state.dirHandle && n > 0);
+  btnSave.textContent = n > 1 ? `💾 保存(${n})` : "💾 保存";
+  btnSave.title = n > 0
+    ? `写回 ${n} 个改动文件(原文件自动备份到 bbt-backups/)`
+    : "没有未保存的改动";
+}
+
+async function saveAll() {
+  const dirty = state.entries.filter(e => e.model.dirty && e.handle);
+  if (!dirty.length || !state.dirHandle) return;
+  btnSave.disabled = true;
+  let ok = 0;
+  const errs = [];
+  for (const e of dirty) {
+    try {
+      const bytes = F.toFileBytes(e.model);
+      await window.BBTStore.saveFile(e.handle, state.dirHandle, bytes);
+      e.model.dirty = false;
+      ok++;
+    } catch (err) {
+      errs.push(`${e.name}:${err && err.message ? err.message : err}`);
+    }
+  }
+  btnSave.disabled = false;
+  buildSidebar();
+  markActive();
+  updateSaveBtn();
+  folderStatus.textContent = errs.length
+    ? `已保存 ${ok}/${dirty.length} 个文件`
+    : `已保存 ${ok} 个文件(备份在 bbt-backups/)`;
+  if (errs.length) showError("部分文件保存失败:\n" + errs.join("\n"));
+}
+
+btnSave.addEventListener("click", saveAll);
 
 function setEditMode(on) {
   state.edit = on && state.writable;
@@ -540,10 +579,11 @@ function loadLevel(fi, li) {
 // ---------- 数据装载 ----------
 let autoEditRequested = false;
 
-function setEntries(entries, folderName, demo) {
+function setEntries(entries, folderName, demo, dirHandle) {
   state.entries = entries;
   state.folderName = folderName || "";
   state.demo = !!demo;
+  state.dirHandle = dirHandle || null;
   state.writable = entries.length > 0 && (demo || entries.every(e => e.handle));
   welcomeEl.hidden = entries.length > 0;
   infobar.hidden = true;
@@ -555,6 +595,7 @@ function setEntries(entries, folderName, demo) {
     state.fileIdx = state.levelIdx = -1;
     folderStatus.textContent = "未找到地图文件";
     btnEdit.hidden = true;
+    updateSaveBtn();
     return;
   }
 
@@ -562,6 +603,7 @@ function setEntries(entries, folderName, demo) {
   modeBadge.hidden = false;
   modeBadge.textContent = state.writable ? "✏️ 可编辑" : "🔒 只读";
   btnEdit.hidden = !state.writable;
+  updateSaveBtn();
   loadLevel(0, 0);
   if (autoEditRequested && state.writable) setEditMode(true);
 }
@@ -570,7 +612,7 @@ async function connectDir(dir, folderName) {
   folderStatus.textContent = "扫描中…";
   try {
     const entries = await window.BBTStore.scanDirectory(dir);
-    setEntries(entries, folderName, false);
+    setEntries(entries, folderName, false, dir);
     folderStatus.textContent = `📁 ${folderName}(${entries.length} 个文件)`;
     btnReauth.hidden = true;
   } catch (err) {

@@ -229,7 +229,8 @@ window.BBTEditor = (() => {
   }
 
   function syncCatToSelection() {
-    const cat = selectedId >= 230 ? "special" : B.CATEGORY_OF[selectedId];
+    if (selectedId >= 230) return;            // 特殊 E6-FF 无页签,保持当前页
+    const cat = B.CATEGORY_OF[selectedId];
     if (cat) curCat = cat;
   }
 
@@ -305,15 +306,18 @@ window.BBTEditor = (() => {
 
     root.appendChild(tools);
 
-    // 分类页签
+    // 分类页签(悬停即切换页)
     const tabs = document.createElement("div");
     tabs.className = "pal-tabs";
-    const allCats = B.CATEGORIES.map(c => c.key).concat(["special"]);
+    const allCats = B.CATEGORIES.map(c => c.key);
     for (const ck of allCats) {
       const t = document.createElement("button");
       t.className = "pal-tab";
       t.dataset.cat = ck;
       t.textContent = catLabel(ck).zh;
+      t.addEventListener("mouseenter", () => {
+        if (curCat !== ck) { curCat = ck; refreshPalette(); }
+      });
       t.addEventListener("click", () => { curCat = ck; refreshPalette(); });
       tabs.appendChild(t);
     }
@@ -338,6 +342,7 @@ window.BBTEditor = (() => {
     for (const id of catIds(curCat)) {
       const chip = document.createElement("button");
       chip.className = "chip" + (id === selectedId ? " selected" : "");
+      chip.dataset.id = id;
       chip.title = `${NAMES[id] || "?"} — 0x${id.toString(16).toUpperCase().padStart(2, "0")}`;
       const img = document.createElement("img");
       img.src = spriteSrc(id);
@@ -349,6 +354,14 @@ window.BBTEditor = (() => {
         tag.textContent = id.toString(16).toUpperCase();
         chip.appendChild(tag);
       }
+      // 悬停即选中(不重建网格,只换高亮)
+      chip.addEventListener("mouseenter", () => {
+        if (selectedId === id) return;
+        selectedId = id;
+        dom.gridEl.querySelectorAll(".chip").forEach(ch =>
+          ch.classList.toggle("selected", +ch.dataset.id === selectedId));
+        refreshSelLabel();
+      });
       chip.addEventListener("click", () => {
         selectedId = id;
         setTool("paint");
