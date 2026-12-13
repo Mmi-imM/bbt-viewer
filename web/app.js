@@ -499,39 +499,33 @@ function cubeMargins(style) {
   return m;
 }
 
-// 方块之间的缝:除了把主体撑满格,再在本格铺一层"方块自己的平均色"。
-// 圆角/毛边露出的地方就变成同色系阴影,不再露出天空/背景;深色石块也不会出现浅色网格。
-const fillCache = new Map();
-function cubeFillColour(cv, key) {
-  if (fillCache.has(key)) return fillCache.get(key);
-  let out = "#000";
-  try {
-    const c = cv.getContext("2d", { willReadFrequently: true });
-    const d = c.getImageData(0, 0, cv.width, cv.height).data;
-    let r = 0, g = 0, b = 0, n = 0;
-    for (let i = 0; i < d.length; i += 4) {
-      if (d[i + 3] < 200) continue;
-      r += d[i]; g += d[i + 1]; b += d[i + 2]; n++;
-    }
-    if (n) {
-      const f = 0.72;
-      out = "rgb(" + Math.round(r / n * f) + "," + Math.round(g / n * f) + "," + Math.round(b / n * f) + ")";
-    }
-  } catch { /* ignore */ }
-  fillCache.set(key, out);
-  return out;
+// 方块之间的缝:贴图四周自带透明留白,直接把主体铺满格子,
+// 再垫一层"同图放大 + 压暗"的影子:缝隙里露出的是方块自己的暗边/毛边,而不是天空色。
+const shadowCache = new Map();
+function shadowCube(style, colour) {
+  const key = style + "|" + colour;
+  if (shadowCache.has(key)) return shadowCache.get(key);
+  const src = tintedCube(style, colour);
+  if (!src) return null;
+  const cv = document.createElement("canvas");
+  cv.width = src.width; cv.height = src.height;
+  const c = cv.getContext("2d");
+  c.drawImage(src, 0, 0);
+  c.globalCompositeOperation = "source-atop";
+  c.fillStyle = "rgba(0,0,0,0.62)";
+  c.fillRect(0, 0, cv.width, cv.height);
+  shadowCache.set(key, cv);
+  return cv;
 }
 
 // 画一个主题方块(含内容物叠加)。返回 true 表示已画。
-function drawThemeCube(c2, id, lv, sx, sy, cw, chh) {
+function drawThemeCube(c2, id, lv, sx, sy, cw, chh, withContent = true) {
   if (!lv || !THEME_IDS.has(id)) return false;
   const colour = themeColourFor(id, lv);
   const cv = tintedCube(lv.params[1], colour);
   if (!cv) return false;
-  // 先铺同色底(只占本格),再画撑满格子的贴图
-  c2.fillStyle = cubeFillColour(cv, lv.params[1] + "|" + colour);
-  c2.fillRect(sx, sy, cw, chh);
-  // 按不透明主体撑满格子,让相邻方块接缝闭合;四周毛边溢出到邻居(绘制顺序取后者在上)
+  // 主体铺满格子(前后面 + 侧面都在格子里),四周毛边压到邻居;
+  // 纵向多拉一点、右侧多伸一点,让下一行/左边的方块盖住接缝(与游戏里的叠压一致)
   const mg = cubeMargins(lv.params[1]);
   let dx = sx, dy = sy, dw = cw, dh = chh;
   if (mg) {
@@ -539,14 +533,19 @@ function drawThemeCube(c2, id, lv, sx, sy, cw, chh) {
     if (kw > 0.6 && kh > 0.6) {
       dw = cw / kw; dh = chh / kh;
       dx = sx - mg.l * dw; dy = sy - mg.t * dh;
-      // 圆角处仍有 1~2px 透出背景,再整体外扩一点让描边互相压住
-      const ex = 0.06;
-      dx -= cw * ex / 2; dy -= chh * ex / 2;
-      dw *= 1 + ex; dh *= 1 + ex;
+      const exX = 0.06, exY = 0.10;
+      dw *= 1 + exX; dh *= 1 + exY;
+      dy = sy + chh - dh * (1 - mg.b);
     }
   }
+  // 影子层(放大一点点,压在方块底下)
+  const sc = shadowCube(lv.params[1], colour);
+  if (sc) {
+    const g = 0.10;
+    c2.drawImage(sc, dx - dw * g / 2, dy - dh * g / 2, dw * (1 + g), dh * (1 + g));
+  }
   c2.drawImage(cv, dx, dy, dw, dh);
-  const content = THEME_CONTENT[id];
+  const content = withContent ? THEME_CONTENT[id] : null;
   if (content) {
     // 内容物贴图和方块同为 50x40 整格精灵,按整格铺满即可复现游戏里的比例
     const s = getSprite(content);
@@ -1257,7 +1256,29 @@ function buildMapCache(lv, rect) {
     if (sbg && sbg.state === "ok") mctx.drawImage(sbg.img, lx, ly, lws, lhs);
   }
 
-  // 4) 方块(视口裁剪)
+  // 4) 方块
+  // 4a) 主题立方体先统一铺一层(先画影子/主体);按行从右往左,左边的侧面盖住右邻
+  for (let r = r0; r <= r1; r++) {
+    const rowOff = r * lv.w;
+    const sy = (r * CELL_H - y) * scale + pad;
+    for (let c = c1; c >= c0; c--) {
+      const id = lv.grid[rowOff + c];
+      if (!id) continue;
+      const sx = (c * CELL_W - x) * scale;
+      if (isCheckpointId(id)) {
+        if (!drawThemeCube(mctx, CP_BASE_ID, lv, sx, sy, cw, chh, false)) {
+          const base = getSprite(CP_BASE_ID);
+          if (base.state === "ok") mctx.drawImage(base.img, sx, sy, cw, chh);
+        }
+        continue;
+      }
+      const did = blinkDisplayId(id);
+      if (!did) continue;   // P5.2 假砖 27/28 闪烁目标态 = Air(getSprite(0)=null)
+      drawThemeCube(mctx, did, lv, sx, sy, cw, chh, false);
+    }
+  }
+
+  // 4b) 其他方块 + 主题方块的内容物(内容物要盖在所有立方体之上)
   for (let r = r0; r <= r1; r++) {
     const rowOff = r * lv.w;
     const sy = (r * CELL_H - y) * scale + pad;
@@ -1265,19 +1286,17 @@ function buildMapCache(lv, rect) {
       const id = lv.grid[rowOff + c];
       if (!id) continue;
       const sx = (c * CELL_W - x) * scale;
-      // P5.1 检查点底座:旗帜在上一格,由下面的旗帜循环单独绘制
-      if (isCheckpointId(id)) {
-        if (!drawThemeCube(mctx, CP_BASE_ID, lv, sx, sy, cw, chh)) {
-          const base = getSprite(CP_BASE_ID);
-          if (base.state === "ok") mctx.drawImage(base.img, sx, sy, cw, chh);
+      if (isCheckpointId(id)) continue;
+      const did = blinkDisplayId(id);
+      if (!did) continue;
+      if (THEME_IDS.has(did)) {
+        const content = THEME_CONTENT[did];
+        if (content) {
+          const s = getSprite(content);
+          if (s && s.state === "ok") mctx.drawImage(s.img, sx, sy, cw, chh);
         }
         continue;
       }
-      // P5.1 闪烁:相位 1 → 裸内容物贴图
-      const did = blinkDisplayId(id);
-      if (!did) continue;   // P5.2 假砖 27/28 闪烁目标态 = Air(getSprite(0)=null)
-      // 主题方块:按 blockStyle 取 3D 立方体贴图并套用关卡配色
-      if (drawThemeCube(mctx, did, lv, sx, sy, cw, chh)) continue;
       // 动画层接管:开且 sheet 就绪 → 留空,由 render() 每帧叠当前帧
       // (over:true 叠层模式例外:静态水体先入缓存,波浪帧由 render() 叠上)
       const ae = animEntryFor(did);
