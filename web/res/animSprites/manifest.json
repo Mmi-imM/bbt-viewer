@@ -1,10 +1,10 @@
 {
- "version": 1,
+ "version": 2,
  "cell": {
   "w": 50,
   "h": 40
  },
- "note": "sheet=横条图(50x40/帧);start/frameCount=帧段;fps=播放帧率;loop=是否循环",
+ "note": "sheet=横条图(50x40/帧);start/frameCount=帧段;fps=播放帧率;loop=是否循环;over=叠层(静态贴图先画,动画帧叠上);blinks=id↔alt 2秒闪烁对",
  "entries": [
   {
    "id": 20,
@@ -13,187 +13,50 @@
    "frameCount": 6,
    "fps": 30,
    "loop": true,
+   "over": false,
    "note": "云絮循环 kCloudClip"
   },
   {
-   "id": 35,
-   "sheet": "laserblock.png",
-   "start": 0,
-   "frameCount": 3,
-   "fps": 30,
+   "id": 11,
+   "sheet": "watercube.png",
+   "start": 18,
+   "frameCount": 16,
+   "fps": 12,
    "loop": true,
-   "note": "激光源 右:待机→发光→发射"
+   "over": true,
+   "note": "水 1:静态水体+波浪水面叠层"
   },
   {
-   "id": 36,
-   "sheet": "laserblock_r90.png",
-   "start": 0,
-   "frameCount": 3,
-   "fps": 30,
+   "id": 12,
+   "sheet": "watercube.png",
+   "start": 18,
+   "frameCount": 16,
+   "fps": 12,
    "loop": true,
-   "note": "激光源 下"
+   "over": true,
+   "note": "水 2:同上"
+  }
+ ],
+ "blinks": [
+  {
+   "id": 29,
+   "alt": 129,
+   "note": "藏宝石砖 ↔ 裸宝石"
   },
   {
-   "id": 37,
-   "sheet": "laserblock_r180.png",
-   "start": 0,
-   "frameCount": 3,
-   "fps": 30,
-   "loop": true,
-   "note": "激光源 左"
+   "id": 30,
+   "alt": 129,
+   "note": "藏宝石砖 2 ↔ 裸宝石"
   },
   {
-   "id": 38,
-   "sheet": "laserblock_r270.png",
-   "start": 0,
-   "frameCount": 3,
-   "fps": 30,
-   "loop": true,
-   "note": "激光源 上"
+   "id": 31,
+   "alt": 131,
+   "note": "藏草莓砖 ↔ 裸草莓"
   },
   {
-   "id": 39,
-   "sheet": "FanBlock.png",
-   "start": 0,
-   "frameCount": 27,
-   "fps": 30,
-   "loop": true,
-   "note": "风扇 右:混合元素循环"
-  },
-  {
-   "id": 40,
-   "sheet": "FanBlock.png",
-   "start": 0,
-   "frameCount": 27,
-   "fps": 30,
-   "loop": true,
-   "note": "风扇 右变体"
-  },
-  {
-   "id": 41,
-   "sheet": "FanBlock.png",
-   "start": 0,
-   "frameCount": 27,
-   "fps": 30,
-   "loop": true,
-   "note": "风扇 左"
-  },
-  {
-   "id": 42,
-   "sheet": "FanBlock.png",
-   "start": 0,
-   "frameCount": 27,
-   "fps": 30,
-   "loop": true,
-   "note": "风扇 左变体"
-  },
-  {
-   "id": 43,
-   "sheet": "FanBlock.png",
-   "start": 0,
-   "frameCount": 27,
-   "fps": 30,
-   "loop": true,
-   "note": "风扇 上"
-  },
-  {
-   "id": 44,
-   "sheet": "FanBlock.png",
-   "start": 0,
-   "frameCount": 27,
-   "fps": 30,
-   "loop": true,
-   "note": "风扇 上变体"
-  },
-  {
-   "id": 45,
-   "sheet": "FanBlock.png",
-   "start": 0,
-   "frameCount": 27,
-   "fps": 30,
-   "loop": true,
-   "note": "风扇 下"
-  },
-  {
-   "id": 46,
-   "sheet": "FanBlock.png",
-   "start": 0,
-   "frameCount": 27,
-   "fps": 30,
-   "loop": true,
-   "note": "风扇 下变体"
-  },
-  {
-   "id": 47,
-   "sheet": "spiketrap.png",
-   "start": 0,
-   "frameCount": 3,
-   "fps": 30,
-   "loop": true,
-   "note": "尖刺 上:伸出/收回"
-  },
-  {
-   "id": 48,
-   "sheet": "spiketrap.png",
-   "start": 0,
-   "frameCount": 3,
-   "fps": 30,
-   "loop": true,
-   "note": "尖刺 上变体"
-  },
-  {
-   "id": 49,
-   "sheet": "spiketrap_r90.png",
-   "start": 0,
-   "frameCount": 3,
-   "fps": 30,
-   "loop": true,
-   "note": "尖刺 右"
-  },
-  {
-   "id": 50,
-   "sheet": "spiketrap_r90.png",
-   "start": 0,
-   "frameCount": 3,
-   "fps": 30,
-   "loop": true,
-   "note": "尖刺 右变体"
-  },
-  {
-   "id": 51,
-   "sheet": "spiketrap_r270.png",
-   "start": 0,
-   "frameCount": 3,
-   "fps": 30,
-   "loop": true,
-   "note": "尖刺 左"
-  },
-  {
-   "id": 52,
-   "sheet": "spiketrap_r270.png",
-   "start": 0,
-   "frameCount": 3,
-   "fps": 30,
-   "loop": true,
-   "note": "尖刺 左变体"
-  },
-  {
-   "id": 53,
-   "sheet": "spiketrap_r180.png",
-   "start": 0,
-   "frameCount": 3,
-   "fps": 30,
-   "loop": true,
-   "note": "尖刺 下"
-  },
-  {
-   "id": 54,
-   "sheet": "spiketrap_r180.png",
-   "start": 0,
-   "frameCount": 3,
-   "fps": 30,
-   "loop": true,
-   "note": "尖刺 下变体"
+   "id": 32,
+   "alt": 131,
+   "note": "藏草莓砖 2 ↔ 裸草莓"
   }
  ]
 }

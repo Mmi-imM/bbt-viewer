@@ -38,6 +38,15 @@ window.BBTEditor = (() => {
     return B.LIMITS.find(r => r.ids.includes(id)) || null;
   }
 
+  // P5.1 检查点双格实体:本格=底座,上一格(行号 -1)=旗帜(派生显示,grid 恒 0)。
+  // 若 (c,r) 是"旗帜格"(grid 为 0 且下一格 r+1 为检查点),返回该检查点 id,否则 0。
+  function flagOwnerAt(lv, c, r) {
+    if (!lv || r + 1 >= lv.h) return 0;
+    if (lv.grid[r * lv.w + c] !== 0) return 0;
+    const below = lv.grid[(r + 1) * lv.w + c];
+    return (below === 106 || below === 107) ? below : 0;
+  }
+
   function countIds(grid, ids) {
     const set = new Set(ids);
     let n = 0;
@@ -208,6 +217,12 @@ window.BBTEditor = (() => {
 
     if (cur === selectedId) return null;
 
+    // P5.1 检查点旗帜格规则:检查点(106/107)上一格是旗帜位(grid 恒 0),
+    // 不接受任何放置;放检查点时其旗帜位(上一格)也必须为空。
+    if (flagOwnerAt(lv, c, r)) return "此格是上方检查点的旗帜位,不能放置";
+    if ((selectedId === 106 || selectedId === 107) && r > 0 && lv.grid[idx - lv.w] !== 0)
+      return "检查点上一格(旗帜位)被占用";
+
     // 数量上限校验
     const rule = ruleFor(selectedId);
     if (rule) {
@@ -295,6 +310,20 @@ window.BBTEditor = (() => {
     rec.el.style.backgroundPosition = (-fs.fi * 40) + "px center";
   }
 
+  // ---------- P5.1 闪烁芯片 ----------
+  // 隐藏砖块(29-32)芯片与地图同步:每 2 秒在"带内容物砖块 ↔ 裸内容物"间交替;
+  // 动画关 → blinkPhase 恒 0 → 恒带内容物态。
+  let blinkChipEls = [];          // [{el, id, alt}]
+  function updateBlinkChips() {
+    if (!ANIM || !ANIM.blinkPhase || !blinkChipEls.length) return;
+    const ph = ANIM.blinkPhase();
+    for (const rec of blinkChipEls) {
+      if (rec.el.dataset.phase === String(ph)) continue;   // 相位去抖
+      rec.el.dataset.phase = String(ph);
+      rec.el.src = spriteSrc(ph === 1 ? rec.alt : rec.id);
+    }
+  }
+
   if (ANIM) ANIM.subscribe(() => {
     const key = String(ANIM.fingerprint());
     if (key !== animPalKey) {          // 开关/manifest/sheet 就绪状态变化 → 重建网格
@@ -302,6 +331,7 @@ window.BBTEditor = (() => {
       if (dom && !dom.root.hidden) refreshPalette();
     }
     for (const rec of animChipEls) updateAnimChip(rec);
+    updateBlinkChips();
   });
 
   function catLabel(key) {
@@ -400,6 +430,7 @@ window.BBTEditor = (() => {
     // 方块
     dom.gridEl.innerHTML = "";
     animChipEls = [];
+    blinkChipEls = [];
     const useAnim = !!(ANIM && ANIM.enabled && ANIM.ready);
     for (const id of catIds(curCat)) {
       const chip = document.createElement("button");
@@ -413,6 +444,13 @@ window.BBTEditor = (() => {
         const img = document.createElement("img");
         img.src = spriteSrc(id);
         img.alt = "";
+        // P5.1 闪烁芯片:与地图同步,2 秒交替显示裸内容物
+        const bl = ANIM && ANIM.blinkFor ? ANIM.blinkFor(id) : null;
+        if (bl) {
+          img.dataset.phase = "0";
+          blinkChipEls.push({ el: img, id, alt: bl.alt });
+          chip.title += ` (与${NAMES[bl.alt] || bl.alt}每 2 秒交替显示)`;
+        }
         chip.appendChild(img);
       }
       if (id >= 230) {
@@ -493,7 +531,7 @@ window.BBTEditor = (() => {
     get enabled() { return enabled; },
     get selectedId() { return selectedId; },
     get tool() { return tool; },
-    setTool, setDir, cycleVariant, eyedrop, paint,
+    setTool, setDir, cycleVariant, eyedrop, paint, flagOwnerAt,
     beginStroke, endStroke, setSelModeUI,
     undo, redo, canUndo, canRedo,
     status, updateUndoButtons, refreshPalette,

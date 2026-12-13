@@ -6,6 +6,9 @@
  *   match  [--only A,B,C]  块 ID ↔ .baf 像素匹配 → tools/out/anim_match_report.json
  *   extract                 按 tools/anim_map.json(人工固化)出图:
  *                           web/res/animSprites/<BafName>.png(横条,50x40/帧)+ manifest.json
+ *                           (entries 透传 over 叠层标志;blinks 段写入 manifest;清理孤儿横条图)
+ *   statics                 P5.1:FanBlock.baf 帧 3(完整风扇面)按方向旋出静态贴图,
+ *                           覆写 web/res/blockSprites/27-2E.png(风扇 39-46 去动画)
  *   test                    decodePng 自检(257 张贴图解码 + 重编码往返)
  *
  * 匹配原理:
@@ -247,19 +250,28 @@ function cmdExtract() {
       manifestEntries.push({
         id: e.id, sheet: sheetName, start, frameCount: count,
         fps: e.fps || header.fps || 30, loop: e.loop !== false,
+        over: e.over === true,          // P5.1 叠层模式:静态贴图先入缓存,动画帧叠其上
         clip: e.clip || undefined, note: e.note || undefined,
       });
     }
     console.log("  " + key + ": " + fc + " 帧 → " + sheetName + "(" + list.length + " 条目)");
   }
 
+  // P5.1 blinks 段:闪烁对(id 带内容物砖块 ↔ alt 裸内容物),渲染端按全局时钟 2s 交替
+  const blinks = (map.blinks || []).map(b => {
+    if (!(b.id >= 0 && b.id <= 255) || !(b.alt >= 0 && b.alt <= 255) || b.id === b.alt)
+      throw new Error("blinks 条目越界/同态:" + JSON.stringify(b));
+    return { id: b.id, alt: b.alt, note: b.note || undefined };
+  });
+
   const manifest = {
-    version: 1, cell: { w: SPRITE_W, h: SPRITE_H },
-    note: "sheet=横条图(50x40/帧);start/frameCount=帧段;fps=播放帧率;loop=是否循环",
+    version: 2, cell: { w: SPRITE_W, h: SPRITE_H },
+    note: "sheet=横条图(50x40/帧);start/frameCount=帧段;fps=播放帧率;loop=是否循环;over=叠层(静态贴图先画,动画帧叠上);blinks=id↔alt 2秒闪烁对",
     entries: manifestEntries,
+    blinks,
   };
   fs.writeFileSync(path.join(ANIM_DIR, "manifest.json"), JSON.stringify(manifest, null, 1));
-  console.log("manifest:" + manifestEntries.length + " 条目 → " + path.join(ANIM_DIR, "manifest.json"));
+  console.log("manifest:" + manifestEntries.length + " 条目 + " + blinks.length + " 闪烁对 → " + path.join(ANIM_DIR, "manifest.json"));
 
   // 自检:sheet 存在、尺寸吻合、id 唯一
   const seen = new Set();
@@ -272,6 +284,49 @@ function cmdExtract() {
       throw new Error(e.sheet + " 尺寸不符:" + png.width + "x" + png.height);
   }
   console.log("自检通过(id 唯一、sheet 尺寸一致)");
+
+  // 清理孤儿横条图(映射收缩后不再被 manifest 引用的旧 sheet)
+  const keep = new Set(manifestEntries.map(e => e.sheet));
+  for (const f of fs.readdirSync(ANIM_DIR)) {
+    if (!f.endsWith(".png") || keep.has(f)) continue;
+    fs.unlinkSync(path.join(ANIM_DIR, f));
+    console.log("  清理孤儿横条图:" + f);
+  }
+}
+
+/* ---------- statics ---------- */
+
+// P5.1:风扇去动画。FanBlock.baf 帧 3 是完整风扇面(安装座+格栅+叶 hub,朝右 3/4 视角),
+// 其余 26 帧为多元素混剪(立方体/面板/风点…),顺序播放必乱 → 取帧 3 按方向旋出静态面。
+// 旋转约定与尖刺一致(源帧朝右):right=0°、down=90°、left=180°、up=270°;
+// 激活变体(40/42/44/46)与同向基础变体共用贴图(游戏内激活差异不在贴图)。
+const FAN_FRAME = 3;
+const FAN_IDS = [
+  [39, 0], [40, 0],       // Fan Right / Right Activated
+  [45, 90], [46, 90],     // Fan Down / Down Activated
+  [41, 180], [42, 180],   // Fan Left / Left Activated
+  [43, 270], [44, 270],   // Fan Up / Up Activated
+];
+
+function cmdStatics() {
+  const { ddsBuffers } = readBaf(fs.readFileSync(path.join(GAME_DIR, "FanBlock.baf")));
+  if (ddsBuffers.length <= FAN_FRAME)
+    throw new Error("FanBlock 帧数不足:" + ddsBuffers.length);
+  const dec = decodeDds(ddsBuffers[FAN_FRAME]);
+  for (const [id, rot] of FAN_IDS) {
+    const src = rot ? rotate90(dec.rgba, dec.width, dec.height, rot / 90) : dec.rgba;
+    const small = downscale(src, dec.width, dec.height, SPRITE_W, SPRITE_H);
+    const png = encodePng(small, SPRITE_W, SPRITE_H);
+    const name = id.toString(16).toUpperCase().padStart(2, "0") + ".png";
+    fs.writeFileSync(path.join(SPRITE_DIR, name), png);
+    // 自检:编码→解码往返逐像素一致
+    const rt = decodePng(png);
+    let diff = 0;
+    for (let i = 0; i < small.length; i++) if (rt.rgba[i] !== small[i]) diff++;
+    if (diff) throw new Error(name + " 往返不一致:" + diff + " 字节");
+    console.log("  " + name + " ← FanBlock f" + FAN_FRAME + " rot" + rot + "°");
+  }
+  console.log("statics:" + FAN_IDS.length + " 张风扇面 → " + SPRITE_DIR);
 }
 
 /* ---------- test ---------- */
@@ -295,5 +350,6 @@ if (cmd === "match") {
   const only = (args.find(a => a.startsWith("--only=")) || "").slice(7) || undefined;
   cmdMatch(only);
 } else if (cmd === "extract") cmdExtract();
+else if (cmd === "statics") cmdStatics();
 else if (cmd === "test") cmdTest();
 else { console.error("未知子命令:" + cmd); process.exit(1); }

@@ -149,9 +149,30 @@ function animSheetOk(e) {
   const s = ANIM.sheetFor(e.sheet);
   return !!(s && s.state === "ok");
 }
+
+// ---------- P5.1 检查点 / 闪烁 ----------
+// 检查点是双格实体:本格 = 实心块底座 + 上一格 = 旗帜(派生显示,grid 只存 106/107)。
+// 底座复用 Block 1 贴图;要换 Block 2 深灰改此常量即可。
+const CP_BASE_ID = 0x07;
+const isCheckpointId = (id) => id === 106 || id === 107;
+// 闪烁显示 id:相位 1 → 裸内容物贴图(带内容物砖块 ↔ 裸内容物,每 2 秒交替)。
+// 动画关 → blinkPhase 恒 0 → 恒带内容物态。
+function blinkDisplayId(id) {
+  const bl = ANIM && ANIM.blinkFor ? ANIM.blinkFor(id) : null;
+  return (bl && ANIM.blinkPhase() === 1) ? bl.alt : id;
+}
 // 画一个格子:动画帧优先,sheet 未就绪/动画关 → 静态贴图。
+// P5.1:闪烁对按相位显示;检查点画底座+上一格旗帜(悬停虚影/剪贴板预览同此双格外观)。
 // 返回 "anim"(已画动画帧)/ 静态缓存条目;调用方据此决定回退底色。
 function drawCellSprite(c2, id, sx, sy, cw, chh) {
+  if (isCheckpointId(id)) {
+    const base = getSprite(CP_BASE_ID);
+    if (base && base.state === "ok") c2.drawImage(base.img, sx, sy, cw, chh);
+    const flag = getSprite(id);
+    if (flag && flag.state === "ok") c2.drawImage(flag.img, sx, sy - chh, cw, chh);
+    return base;
+  }
+  id = blinkDisplayId(id);
   const e = animEntryFor(id);
   if (e) {
     const fs = ANIM.frameState(e);
@@ -359,7 +380,8 @@ async function pasteClipboard() {
   for (const cell of cells) {
     const c = c0 + cell.dc, r = r0 + cell.dr;
     if (!inB(c, r)) { oob++; continue; }
-    if (lv.grid[r * lv.w + c]) overlap++;
+    // P5.1:旗帜格(grid=0 但被上方检查点旗帜占用)也计入重叠
+    if (lv.grid[r * lv.w + c] || (ED.flagOwnerAt && ED.flagOwnerAt(lv, c, r))) overlap++;
   }
   if (!cells.length - oob) { ED.status("粘贴位置超出地图"); return; }
 
@@ -437,11 +459,12 @@ function updateUndoBtns() {
 window.BBTAppState = {
   undoCurrent() { return ED.undo(state.fileIdx, state.levelIdx); },
   redoCurrent() { return ED.redo(state.fileIdx, state.levelIdx); },
-  // 无头测试钩子(tests/selection.mjs)
+  // 无头测试钩子(tests/selection.mjs、tools/dbg_p51_verify.mjs)
   _state: state,
   _setSelMode: setSelMode, _commitSelRect: commitSelRect, _toggleSelCell: toggleSelCell,
   _copySelection: copySelection, _pasteClipboard: pasteClipboard,
   _loadLevel: loadLevel, _render: render,
+  _currentLevel: currentLevel, _bumpGrid: bumpGrid, _scheduleRender: scheduleRender,
 };
 
 // 编辑器 → app 钩子
@@ -701,8 +724,12 @@ function visibleAnimatedCells(lv, rect) {
   const c1 = clamp(Math.ceil((x + rect.width / scale) / CELL_W), 0, lv.w - 1);
   const r1 = clamp(Math.ceil((y + rect.height / scale) / CELL_H), 0, lv.h - 1);
   for (let r = r0; r <= r1; r++)
-    for (let c = c0; c <= c1; c++)
-      if (ANIM.entryFor(lv.grid[r * lv.w + c])) return true;
+    for (let c = c0; c <= c1; c++) {
+      const id = lv.grid[r * lv.w + c];
+      if (ANIM.entryFor(id)) return true;
+      // P5.1 闪烁格:相位每 2s 翻转,可见时须持续重绘以触发静态缓存重建
+      if (ANIM.blinkFor && ANIM.blinkFor(id)) return true;
+    }
   return false;
 }
 if (ANIM) ANIM.subscribe((t) => {
@@ -787,16 +814,40 @@ function buildMapCache(lv, rect) {
       const id = lv.grid[rowOff + c];
       if (!id) continue;
       const sx = (c * CELL_W - x) * scale;
+      // P5.1 检查点底座:旗帜在上一格,由下面的旗帜循环单独绘制
+      if (isCheckpointId(id)) {
+        const base = getSprite(CP_BASE_ID);
+        if (base.state === "ok") mctx.drawImage(base.img, sx, sy, cw, chh);
+        continue;
+      }
+      // P5.1 闪烁:相位 1 → 裸内容物贴图
+      const did = blinkDisplayId(id);
       // 动画层接管:开且 sheet 就绪 → 留空,由 render() 每帧叠当前帧
-      const ae = animEntryFor(id);
-      if (ae && animSheetOk(ae)) continue;
-      const s = getSprite(id);
+      // (over:true 叠层模式例外:静态水体先入缓存,波浪帧由 render() 叠上)
+      const ae = animEntryFor(did);
+      if (ae && animSheetOk(ae) && !ae.over) continue;
+      const s = getSprite(did);
       if (s.state === "ok") {
         mctx.drawImage(s.img, sx, sy, cw, chh);
       } else if (s.state === "fail") {
         mctx.fillStyle = "#e05a8a";
         mctx.fillRect(sx, sy, cw, chh);
       }
+    }
+  }
+
+  // 4.5) P5.1 检查点旗帜循环:旗帜在检查点格上一格(派生显示,grid 中该格为 0)。
+  // 须独立遍历:检查点格可能恰在视口底缘之下(r1+1),而它的旗帜格(r1)仍可见。
+  for (let r = Math.max(r0, 1); r <= Math.min(r1 + 1, lv.h - 1); r++) {
+    const rowOff = r * lv.w;
+    const sy = ((r - 1) * CELL_H - y) * scale + pad;
+    for (let c = c0; c <= c1; c++) {
+      const id = lv.grid[rowOff + c];
+      if (!isCheckpointId(id)) continue;
+      if (r - 1 < r0) continue;
+      const sx = (c * CELL_W - x) * scale;
+      const s = getSprite(id);
+      if (s.state === "ok") mctx.drawImage(s.img, sx, sy, cw, chh);
     }
   }
 
@@ -811,6 +862,7 @@ function buildMapCache(lv, rect) {
 }
 
 // 缓存指纹:关卡尺寸 + 相机 + 视口 + 网格版本 + 贴图加载状态
+// + P5.1 闪烁相位(每 2s 翻转 → 静态缓存随之重建,实现隐藏砖块交替显示)
 function cacheKey(lv, rect) {
   const { x, y, scale } = state.cam;
   let spriteState = 1;
@@ -822,7 +874,8 @@ function cacheKey(lv, rect) {
   return [lv.w, lv.h, x.toFixed(2), y.toFixed(2), scale.toFixed(4),
     Math.round(rect.width), Math.round(rect.height),
     gridVersion, spriteState, bgState, topPad(),
-    ANIM ? ANIM.fingerprint() : 0].join("|");
+    ANIM ? ANIM.fingerprint() : 0,
+    ANIM && ANIM.blinkPhase ? ANIM.blinkPhase() : 0].join("|");
 }
 
 function render() {

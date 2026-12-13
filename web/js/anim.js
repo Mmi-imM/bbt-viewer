@@ -21,6 +21,7 @@
       } catch { return true; }
     })(),
     byId: new Map(),      // id -> {id,sheet,start,frameCount,fps,loop}
+    blinksById: new Map(), // P5.1 id -> {id,alt} 闪烁对(带内容物砖块 ↔ 裸内容物)
     sheets: new Map(),    // name -> {img,state}
     subs: new Set(),
     t0: performance.now(),
@@ -52,6 +53,11 @@
           anim.byId.set(e.id, e);
           getSheet(e.sheet);
         }
+        // P5.1 闪烁对(隐藏砖块:带内容物 ↔ 裸内容物,2 秒交替)
+        for (const b of (m.blinks || [])) {
+          if (!(b.id >= 0 && b.id <= 255) || !(b.alt >= 0 && b.alt <= 255)) continue;
+          anim.blinksById.set(b.id, b);
+        }
         anim.ready = true;
         notify();
         start();
@@ -65,6 +71,15 @@
 
   /* ---------- 查询 ---------- */
   function entryFor(id) { return anim.byId.get(id) || null; }
+
+  // P5.1 闪烁对查询(隐藏砖块:带内容物砖块 ↔ 裸内容物)
+  function blinkFor(id) { return anim.blinksById.get(id) || null; }
+  // 闪烁相位:0=带内容物(B 态),1=裸内容物(A 态);动画关恒 0。
+  // 由全局时钟推导(无额外定时器),每 2 秒交替;渲染缓存指纹须含此相位。
+  function blinkPhase(t) {
+    if (!anim.enabled) return 0;
+    return Math.floor(((t === undefined ? now() : t) - anim.t0) / 2000) % 2;
+  }
 
   // 全局时钟帧下标:loop → start + (t*fps mod count);noloop → 夹在末帧
   function frameIndex(e, t) {
@@ -127,7 +142,7 @@
   window.BBTAnim = {
     get enabled() { return anim.enabled; },
     get ready() { return anim.ready; },
-    entryFor, frameIndex, frameState, sheetFor, getSheet, subscribe, setEnabled,
+    entryFor, blinkFor, blinkPhase, frameIndex, frameState, sheetFor, getSheet, subscribe, setEnabled,
     fingerprint,
     FRAME_W, FRAME_H,
   };
