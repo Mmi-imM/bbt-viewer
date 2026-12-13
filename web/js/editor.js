@@ -17,6 +17,7 @@ window.BBTEditor = (() => {
 
   const B = window.BBTBlocks;
   const NAMES = window.BBT_BLOCK_NAMES || {};
+  const ANIM = window.BBTAnim;   // P5 动画层(可能未加载)
 
   // ---------- 状态 ----------
   let enabled = false;
@@ -253,6 +254,56 @@ window.BBTEditor = (() => {
     return "res/blockSprites/" + id.toString(16).toUpperCase().padStart(2, "0") + ".png";
   }
 
+  // ---------- P5 动画图标 ----------
+  // 动态方块的芯片用横条图取帧(CSS 背景定位),随全局时钟逐帧更新;
+  // sheet 未就绪/加载失败 → 回退静态贴图。开关或加载状态变化时整网格重建。
+  let animChipEls = [];            // [{el, e, dead}]
+  let animPalKey = "";
+
+  function animChipBox(id) {
+    const e = ANIM.entryFor(id);
+    if (!e) return null;
+    ANIM.getSheet(e.sheet);        // 确保横条图在加载
+    const box = document.createElement("div");
+    box.className = "animbox";
+    const fr = document.createElement("div");
+    fr.className = "animframe";
+    box.appendChild(fr);
+    const rec = { el: fr, e, dead: false };
+    animChipEls.push(rec);
+    updateAnimChip(rec);
+    return box;
+  }
+
+  function updateAnimChip(rec) {
+    if (rec.dead) return;
+    const s = ANIM.sheetFor(rec.e.sheet);
+    if (!s || s.state === "fail") {
+      const img = document.createElement("img");   // 回退静态
+      img.src = spriteSrc(rec.e.id);
+      img.alt = "";
+      rec.el.replaceWith(img);
+      rec.dead = true;
+      return;
+    }
+    rec.el.style.backgroundImage = 'url("res/animSprites/' + rec.e.sheet + '")';
+    if (s.state !== "ok") return;
+    const fs = ANIM.frameState(rec.e);
+    if (!fs) return;
+    // 横条 50x40 按 0.8 缩到 40x32,横定位 -帧序*40px,垂直居中
+    rec.el.style.backgroundSize = (rec.e.frameCount * 40) + "px 32px";
+    rec.el.style.backgroundPosition = (-fs.fi * 40) + "px center";
+  }
+
+  if (ANIM) ANIM.subscribe(() => {
+    const key = String(ANIM.fingerprint());
+    if (key !== animPalKey) {          // 开关/manifest/sheet 就绪状态变化 → 重建网格
+      animPalKey = key;
+      if (dom && !dom.root.hidden) refreshPalette();
+    }
+    for (const rec of animChipEls) updateAnimChip(rec);
+  });
+
   function catLabel(key) {
     if (key === "special") return { zh: "特殊 E6–FF" };
     return B.CATEGORIES.find(c => c.key === key) || { zh: key };
@@ -348,15 +399,22 @@ window.BBTEditor = (() => {
       t.classList.toggle("active", t.dataset.cat === curCat));
     // 方块
     dom.gridEl.innerHTML = "";
+    animChipEls = [];
+    const useAnim = !!(ANIM && ANIM.enabled && ANIM.ready);
     for (const id of catIds(curCat)) {
       const chip = document.createElement("button");
       chip.className = "chip" + (id === selectedId ? " selected" : "");
       chip.dataset.id = id;
       chip.title = `${NAMES[id] || "?"} — 0x${id.toString(16).toUpperCase().padStart(2, "0")}`;
-      const img = document.createElement("img");
-      img.src = spriteSrc(id);
-      img.alt = "";
-      chip.appendChild(img);
+      const animBox = useAnim ? animChipBox(id) : null;
+      if (animBox) {
+        chip.appendChild(animBox);
+      } else {
+        const img = document.createElement("img");
+        img.src = spriteSrc(id);
+        img.alt = "";
+        chip.appendChild(img);
+      }
       if (id >= 230) {
         const tag = document.createElement("span");
         tag.className = "chip-tag";
@@ -419,6 +477,12 @@ window.BBTEditor = (() => {
   function setEnabled(on) {
     enabled = !!on;
     if (!enabled) setTool("paint");
+    else if (dom) {
+      // P5:进编辑模式时重建一次调色板——manifest/sheet 可能在调色板隐藏期间
+      // 就绪(那几次 notify 被 hidden 挡掉),此处补刷并同步动画指纹基线。
+      animPalKey = ANIM ? String(ANIM.fingerprint()) : "";
+      refreshPalette();
+    }
     return enabled;
   }
 

@@ -516,6 +516,26 @@ details.file-group > summary .count {
   pointer-events: none;
 }
 
+/* 动画芯片:横条图取帧(CSS 背景定位);芯片内方形区 40x40,横条帧 40x32 垂直居中 */
+.chip .animbox {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.chip .animframe {
+  width: 40px;
+  height: 40px;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+#btn-anim[aria-pressed="false"] { opacity: .5; }
+
 .chip-tag {
   position: absolute;
   right: 1px;

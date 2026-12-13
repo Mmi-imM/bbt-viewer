@@ -6,6 +6,7 @@ const F = window.BBTFormat;
 const ED = window.BBTEditor;
 const NAMES = window.BBT_BLOCK_NAMES || {};
 const ASSETS = window.BBT_ASSETS || { sky: [], bg: [], sbg: [], gameModes: [] };
+const ANIM = window.BBTAnim;   // P5 动画层:离线横条贴图 + 全局时钟(js/anim.js)
 const CELL_W = 40;           // 单元格基准宽(游戏内格子宽高比 1.25:1)
 const CELL_H = 32;           // 单元格基准高
 const MIN_SCALE = 0.05;
@@ -48,6 +49,7 @@ const btnPick = document.getElementById("btn-pick");
 const btnReauth = document.getElementById("btn-reauth");
 const btnDemo = document.getElementById("btn-demo");
 const btnEdit = document.getElementById("btn-edit");
+const btnAnim = document.getElementById("btn-anim");
 const btnSave = document.getElementById("btn-save");
 const paletteEl = document.getElementById("palette");
 const hintEl = document.getElementById("hint");
@@ -136,6 +138,30 @@ function getBg(path) {
   s.img.onload = () => { s.state = "ok"; scheduleRender(); };
   s.img.onerror = () => { s.state = "fail"; };
   s.img.src = path;
+  return s;
+}
+
+// ---------- P5 动画:查询与单格绘制 ----------
+function animEntryFor(id) {
+  return ANIM && ANIM.enabled ? ANIM.entryFor(id) : null;
+}
+function animSheetOk(e) {
+  const s = ANIM.sheetFor(e.sheet);
+  return !!(s && s.state === "ok");
+}
+// 画一个格子:动画帧优先,sheet 未就绪/动画关 → 静态贴图。
+// 返回 "anim"(已画动画帧)/ 静态缓存条目;调用方据此决定回退底色。
+function drawCellSprite(c2, id, sx, sy, cw, chh) {
+  const e = animEntryFor(id);
+  if (e) {
+    const fs = ANIM.frameState(e);
+    if (fs) {
+      c2.drawImage(fs.img, fs.fi * fs.w, 0, fs.w, fs.h, sx, sy, cw, chh);
+      return "anim";
+    }
+  }
+  const s = getSprite(id);
+  if (s && s.state === "ok") c2.drawImage(s.img, sx, sy, cw, chh);
   return s;
 }
 
@@ -666,6 +692,23 @@ function scheduleRender() {
   requestAnimationFrame(() => { renderQueued = false; render(); });
 }
 
+// ---------- P5 动画:tick 订阅(仅视口内有动画格时重绘) ----------
+function visibleAnimatedCells(lv, rect) {
+  if (!ANIM || !ANIM.enabled || !lv) return false;
+  const { x, y, scale } = state.cam;
+  const c0 = clamp(Math.floor(x / CELL_W), 0, lv.w - 1);
+  const r0 = clamp(Math.floor(y / CELL_H), 0, lv.h - 1);
+  const c1 = clamp(Math.ceil((x + rect.width / scale) / CELL_W), 0, lv.w - 1);
+  const r1 = clamp(Math.ceil((y + rect.height / scale) / CELL_H), 0, lv.h - 1);
+  for (let r = r0; r <= r1; r++)
+    for (let c = c0; c <= c1; c++)
+      if (ANIM.entryFor(lv.grid[r * lv.w + c])) return true;
+  return false;
+}
+if (ANIM) ANIM.subscribe((t) => {
+  if (visibleAnimatedCells(currentLevel(), canvasRect())) scheduleRender();
+});
+
 let cachedRect = null;             // 每帧缓存 canvas 位置(避免 mousemove 强制回流)
 function canvasRect() {
   if (!cachedRect) cachedRect = canvas.getBoundingClientRect();
@@ -744,6 +787,9 @@ function buildMapCache(lv, rect) {
       const id = lv.grid[rowOff + c];
       if (!id) continue;
       const sx = (c * CELL_W - x) * scale;
+      // 动画层接管:开且 sheet 就绪 → 留空,由 render() 每帧叠当前帧
+      const ae = animEntryFor(id);
+      if (ae && animSheetOk(ae)) continue;
       const s = getSprite(id);
       if (s.state === "ok") {
         mctx.drawImage(s.img, sx, sy, cw, chh);
@@ -775,7 +821,8 @@ function cacheKey(lv, rect) {
     bgState = (bgState * 31 + (s.state === "ok" ? 1 : 0)) | 0;
   return [lv.w, lv.h, x.toFixed(2), y.toFixed(2), scale.toFixed(4),
     Math.round(rect.width), Math.round(rect.height),
-    gridVersion, spriteState, bgState, topPad()].join("|");
+    gridVersion, spriteState, bgState, topPad(),
+    ANIM ? ANIM.fingerprint() : 0].join("|");
 }
 
 function render() {
@@ -803,17 +850,33 @@ function render() {
   const c1 = clamp(Math.ceil((x + rect.width / scale) / CELL_W), 0, lv.w - 1);
   const r1 = clamp(Math.ceil((y + rect.height / scale) / CELL_H), 0, lv.h - 1);
 
+  // 5.5) P5 动画层:静态缓存里动画格留空,此处逐帧叠当前帧(视口裁剪)
+  if (ANIM && ANIM.enabled) {
+    const t = performance.now();
+    for (let r = r0; r <= r1; r++) {
+      const rowOff = r * lv.w;
+      const sy = (r * CELL_H - y) * scale + pad;
+      for (let c = c0; c <= c1; c++) {
+        const id = lv.grid[rowOff + c];
+        if (!id) continue;
+        const e = ANIM.entryFor(id);
+        if (!e) continue;
+        const fs = ANIM.frameState(e, t);
+        if (!fs) continue;
+        const sx = (c * CELL_W - x) * scale;
+        ctx.drawImage(fs.img, fs.fi * fs.w, 0, fs.w, fs.h, sx, sy, cw, chh);
+      }
+    }
+  }
+
   // 6) 编辑模式:悬停选择框 + 选中方块虚影
   if (state.hover && state.edit) {
     const { c, r } = state.hover;
     const sx = (c * CELL_W - x) * scale, sy = (r * CELL_H - y) * scale + pad;
     if (ED.tool === "paint" && ED.selectedId) {
-      const s = getSprite(ED.selectedId);
-      if (s && s.state === "ok") {
-        ctx.globalAlpha = 0.45;
-        ctx.drawImage(s.img, sx, sy, cw, chh);
-        ctx.globalAlpha = 1;
-      }
+      ctx.globalAlpha = 0.45;
+      drawCellSprite(ctx, ED.selectedId, sx, sy, cw, chh);
+      ctx.globalAlpha = 1;
     }
     ctx.strokeStyle = ED.tool === "erase" ? "#e05a8a" : "#f0c33c";
     ctx.lineWidth = 2;
@@ -855,9 +918,10 @@ function render() {
         const c = state.hover.c + cell.dc, r = state.hover.r + cell.dr;
         if (c < 0 || r < 0 || c >= lv.w || r >= lv.h) continue;
         const { sx, sy } = cellXY(c, r);
-        const s = getSprite(cell.id);
-        if (s && s.state === "ok") ctx.drawImage(s.img, sx, sy, cw, chh);
-        else { ctx.fillStyle = "#f0c33c"; ctx.fillRect(sx, sy, cw, chh); }
+        const res = drawCellSprite(ctx, cell.id, sx, sy, cw, chh);
+        if (res !== "anim" && (!res || res.state !== "ok")) {
+          ctx.fillStyle = "#f0c33c"; ctx.fillRect(sx, sy, cw, chh);
+        }
       }
       ctx.globalAlpha = 1;
     }
@@ -1172,6 +1236,17 @@ async function loadDemo() {
     }
     entries.sort((a, b) => a.name.localeCompare(b.name, "zh-CN"));
     setEntries(entries, "演示快照", true);
+    // &fn=<文件名>&l=<关卡序> → 直接定位某关(无头截图用)
+    const q = new URLSearchParams(location.search);
+    const fn = q.get("fn");
+    if (fn) {
+      const fi = entries.findIndex(e => e.name === fn);
+      if (fi >= 0) {
+        const n = entries[fi].model.levels.filter(l => l.used).length;
+        const li = clamp(parseInt(q.get("l") || "0", 10) || 0, 0, Math.max(0, n - 1));
+        loadLevel(fi, li);
+      }
+    }
     folderStatus.textContent = `演示快照(${entries.length} 个文件)`;
   } catch (err) {
     folderStatus.textContent = "演示快照加载失败";
@@ -1204,6 +1279,24 @@ btnReauth.addEventListener("click", async () => {
 btnDemo.addEventListener("click", loadDemo);
 
 btnEdit.addEventListener("click", () => setEditMode(!state.edit));
+
+// ---------- P5 动画开关(顶栏,localStorage 持久化由 anim.js 负责) ----------
+function syncAnimBtn() {
+  if (!btnAnim) return;
+  const on = !!(ANIM && ANIM.enabled);
+  btnAnim.setAttribute("aria-pressed", String(on));
+  btnAnim.title = on
+    ? "动画开:动态方块播放游戏帧循环(点击关闭,回退静态贴图)"
+    : "动画关:静态贴图(点击开启游戏帧循环动画)";
+}
+if (btnAnim) btnAnim.addEventListener("click", () => {
+  if (!ANIM) return;
+  ANIM.setEnabled(!ANIM.enabled);
+  syncAnimBtn();
+  scheduleRender();
+  if (state.edit && !paletteEl.hidden) ED.refreshPalette();
+});
+syncAnimBtn();
 
 // 未保存改动提示
 window.addEventListener("beforeunload", (e) => {
