@@ -148,6 +148,85 @@ function getBg(path) {
   return s;
 }
 
+// ---------- 主题:方块样式(Cube.baf 17 帧)/ 方块配色 / 天空渐变 ----------
+const CUBE_STYLE_COUNT = 17;
+const cubeCache = new Map();     // style -> {img, state}
+let themeVersion = 0;            // 任一主题贴图就绪时递增(让地图缓存重建)
+function getCubeStyle(style) {
+  style = (style >= 0 && style < CUBE_STYLE_COUNT) ? style : 0;
+  let s = cubeCache.get(style);
+  if (s) return s;
+  s = { img: new Image(), state: "loading" };
+  cubeCache.set(style, s);
+  s.img.onload = () => { s.state = "ok"; themeVersion++; scheduleRender(); };
+  s.img.onerror = () => { s.state = "fail"; themeVersion++; scheduleRender(); };
+  s.img.src = "res/cubeStyles/" + style.toString(16).toUpperCase().padStart(2, "0") + ".png";
+  return s;
+}
+
+// 需要主题立方体贴图的方块:Block 1/2、可移动方块、假砖、带宝石/草莓的砖。
+const THEME_IDS = new Set([0x07, 0x08, 0x09, 0x0A, 0x1B, 0x1C, 0x1D, 0x1E, 0x1F, 0x20]);
+// 使用 "Block 2" 配色的编号;其余主题方块用 Block 1 配色。
+const THEME_ID_COLOUR2 = new Set([0x08, 0x0A, 0x1C, 0x1E, 0x20]);
+// 带内容物的砖:叠加游戏里的宝石/草莓贴图。
+const THEME_CONTENT = { 0x1D: 0x81, 0x1E: 0x81, 0x1F: 0x83, 0x20: 0x83 };
+
+// 把样式贴图按 level 配色染色后缓存(乘法混合,保留原图明暗与轮廓)。
+// 游戏里方块会再受舞台灯光照射,整体比编辑器色板亮约一倍;这里把色板色提亮后再乘,
+// 既保留立方体的明暗面,又接近游戏内的鲜艳观感(色板 00 暗红 → 游戏内的正红)。
+const CUBE_LIGHT_BOOST = 1.9;
+function boostColour(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || "");
+  if (!m) return "#ffffff";
+  const n = parseInt(m[1], 16);
+  const ch = (v) => Math.min(255, Math.round(v * CUBE_LIGHT_BOOST));
+  const r = ch((n >> 16) & 255), g = ch((n >> 8) & 255), b = ch(n & 255);
+  return "#" + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1);
+}
+const tintCache = new Map();     // "style|colour" -> canvas
+function tintedCube(style, colour) {
+  style = (style >= 0 && style < CUBE_STYLE_COUNT) ? style : 0;
+  colour = colour || "#ffffff";
+  const key = style + "|" + colour;
+  if (tintCache.has(key)) return tintCache.get(key);
+  const s = getCubeStyle(style);
+  if (s.state !== "ok") return null;
+  const w = s.img.naturalWidth || 128, h = s.img.naturalHeight || 128;
+  const cv = document.createElement("canvas");
+  cv.width = w; cv.height = h;
+  const c = cv.getContext("2d");
+  c.drawImage(s.img, 0, 0);
+  c.globalCompositeOperation = "multiply";
+  c.fillStyle = boostColour(colour);
+  c.fillRect(0, 0, w, h);
+  c.globalCompositeOperation = "destination-in";
+  c.drawImage(s.img, 0, 0);
+  c.globalCompositeOperation = "source-over";
+  tintCache.set(key, cv);
+  return cv;
+}
+
+function themeColourFor(id, lv) {
+  const colours = ASSETS.colours || [];
+  const idx = THEME_ID_COLOUR2.has(id) ? lv.params[7] : lv.params[6];
+  return colours[idx] || "#ffffff";
+}
+
+// 画一个主题方块(含内容物叠加)。返回 true 表示已画。
+function drawThemeCube(c2, id, lv, sx, sy, cw, chh) {
+  if (!lv || !THEME_IDS.has(id)) return false;
+  const cv = tintedCube(lv.params[1], themeColourFor(id, lv));
+  if (!cv) return false;
+  c2.drawImage(cv, sx, sy, cw, chh);
+  const content = THEME_CONTENT[id];
+  if (content) {
+    // 内容物贴图和方块同为 50x40 整格精灵,按整格铺满即可复现游戏里的比例
+    const s = getSprite(content);
+    if (s && s.state === "ok") c2.drawImage(s.img, sx, sy, cw, chh);
+  }
+  return true;
+}
+
 // ---------- P5 动画:查询与单格绘制 ----------
 function animEntryFor(id) {
   return ANIM && ANIM.enabled ? ANIM.entryFor(id) : null;
@@ -174,10 +253,11 @@ function blinkDisplayId(id) {
 // P5.2 弹簧(100-105):游戏内表现为与下方方块重叠半格 → 贴图整体下移半格绘制。
 const isSpringId = (id) => id >= 100 && id <= 105;
 
-function drawCellSprite(c2, id, sx, sy, cw, chh) {
+function drawCellSprite(c2, id, sx, sy, cw, chh, lv = currentLevel()) {
   if (isCheckpointId(id)) {
     const base = getSprite(CP_BASE_ID);
-    if (base && base.state === "ok") c2.drawImage(base.img, sx, sy, cw, chh);
+    if (!drawThemeCube(c2, CP_BASE_ID, lv, sx, sy, cw, chh) && base && base.state === "ok")
+      c2.drawImage(base.img, sx, sy, cw, chh);
     const flag = getSprite(id);
     if (flag && flag.state === "ok") c2.drawImage(flag.img, sx, sy - chh, cw, chh);
     return base;
@@ -192,6 +272,7 @@ function drawCellSprite(c2, id, sx, sy, cw, chh) {
       return "anim";
     }
   }
+  if (yOff === 0 && drawThemeCube(c2, id, lv, sx, sy, cw, chh)) return { state: "ok" };
   const s = getSprite(id);
   if (s && s.state === "ok") c2.drawImage(s.img, sx, sy + yOff, cw, chh);
   return s;
@@ -794,20 +875,34 @@ function buildMapCache(lv, rect) {
   const lx = -x * scale, ly = pad - y * scale;
   const lws = lw * scale, lhs = lh * scale;
 
-  // 1) 天空渐变
+  // 1) 天空渐变(优先用游戏 skyColours 取样的上/中/下三段色)
   const skyIdx = lv.params[2];
   const sky = (skyIdx >= 0 && skyIdx < ASSETS.sky.length) ? ASSETS.sky[skyIdx] : "#7d9ab5";
+  const skyGrad = (ASSETS.skyGrad && ASSETS.skyGrad[skyIdx]) || null;
   const grad = mctx.createLinearGradient(0, ly, 0, ly + lhs);
-  grad.addColorStop(0, shade(sky, 0.8));
-  grad.addColorStop(1, shade(sky, 1.2));
+  if (skyGrad) {
+    // 游戏内天空比编辑器色板缩略图更亮,统一提亮(色板是 UI 未打光版本)
+    grad.addColorStop(0, shade(skyGrad[0], 1.45));
+    grad.addColorStop(0.55, shade(skyGrad[1], 1.45));
+    grad.addColorStop(1, shade(skyGrad[2], 1.45));
+  } else {
+    grad.addColorStop(0, shade(sky, 0.8));
+    grad.addColorStop(1, shade(sky, 1.2));
+  }
   mctx.fillStyle = grad;
   mctx.fillRect(lx, ly, lws, lhs);
 
-  // 2) 背景图
+  // 2) 背景图(游戏里是灰度背景叠在天空上,用 overlay 让天空色透出来)
   const bgIdx = lv.params[3];
   const bgPath = (bgIdx >= 0 && bgIdx < ASSETS.bg.length) ? ASSETS.bg[bgIdx] : "";
   const bg = getBg(bgPath || null);
-  if (bg && bg.state === "ok") mctx.drawImage(bg.img, lx, ly, lws, lhs);
+  if (bg && bg.state === "ok") {
+    mctx.save();
+    mctx.globalCompositeOperation = "soft-light";
+    mctx.globalAlpha = 0.55;
+    mctx.drawImage(bg.img, lx, ly, lws, lhs);
+    mctx.restore();
+  }
 
   // 3) 特殊背景
   const sbgIdx = lv.params[5];
@@ -827,13 +922,17 @@ function buildMapCache(lv, rect) {
       const sx = (c * CELL_W - x) * scale;
       // P5.1 检查点底座:旗帜在上一格,由下面的旗帜循环单独绘制
       if (isCheckpointId(id)) {
-        const base = getSprite(CP_BASE_ID);
-        if (base.state === "ok") mctx.drawImage(base.img, sx, sy, cw, chh);
+        if (!drawThemeCube(mctx, CP_BASE_ID, lv, sx, sy, cw, chh)) {
+          const base = getSprite(CP_BASE_ID);
+          if (base.state === "ok") mctx.drawImage(base.img, sx, sy, cw, chh);
+        }
         continue;
       }
       // P5.1 闪烁:相位 1 → 裸内容物贴图
       const did = blinkDisplayId(id);
       if (!did) continue;   // P5.2 假砖 27/28 闪烁目标态 = Air(getSprite(0)=null)
+      // 主题方块:按 blockStyle 取 3D 立方体贴图并套用关卡配色
+      if (drawThemeCube(mctx, did, lv, sx, sy, cw, chh)) continue;
       // 动画层接管:开且 sheet 就绪 → 留空,由 render() 每帧叠当前帧
       // (over:true 叠层模式例外:静态水体先入缓存,波浪帧由 render() 叠上)
       const ae = animEntryFor(did);
@@ -864,6 +963,17 @@ function buildMapCache(lv, rect) {
     }
   }
 
+  // 4.7) 舞台灯光暗角(游戏内四周略暗,中心亮)
+  {
+    const cx = lx + lws / 2, cy = ly + lhs / 2;
+    const rr = Math.max(lws, lhs) * 0.62;
+    const vg = mctx.createRadialGradient(cx, cy, rr * 0.35, cx, cy, rr);
+    vg.addColorStop(0, "rgba(0,0,0,0)");
+    vg.addColorStop(1, "rgba(0,0,0,0.18)");
+    mctx.fillStyle = vg;
+    mctx.fillRect(lx, ly, lws, lhs);
+  }
+
   // 5) 地图边框
   mctx.strokeStyle = "rgba(255,255,255,0.28)";
   mctx.lineWidth = 1;
@@ -886,7 +996,7 @@ function cacheKey(lv, rect) {
     bgState = (bgState * 31 + (s.state === "ok" ? 1 : 0)) | 0;
   return [lv.w, lv.h, x.toFixed(2), y.toFixed(2), scale.toFixed(4),
     Math.round(rect.width), Math.round(rect.height),
-    gridVersion, spriteState, bgState, topPad(),
+    gridVersion, spriteState, bgState, topPad(), themeVersion,
     ANIM ? ANIM.fingerprint() : 0,
     ANIM && ANIM.blinkPhase ? ANIM.blinkPhase() : 0].join("|");
 }
@@ -1244,7 +1354,9 @@ function loadLevel(fi, li) {
   const e = state.entries[fi];
   const lvs = usedLevels(e.model);
   const lv = lvs[li];
+  getCubeStyle(lv.params[1]);
   for (const id of new Set(lv.grid)) getSprite(id);
+  for (const id of Object.values(THEME_CONTENT)) getSprite(id);
   const bgIdx = lv.params[3];
   if (bgIdx >= 0 && bgIdx < ASSETS.bg.length) getBg(ASSETS.bg[bgIdx] || null);
   const sbgIdx = lv.params[5];

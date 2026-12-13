@@ -34,6 +34,9 @@ BattleBlock Theater 自制地图(Steam 存档文件夹内的无扩展名地图�
   Ctrl+C 复制 / Ctrl+X 剪切 / Ctrl+V 粘贴。
 - **动画**:动态方块自动播放游戏帧循环动画(偏好记在浏览器里);未映射的方块回退静态贴图。
 - **特殊方块表现**:弹簧绘制时压在下方半格(与游戏一致);假砖/隐藏砖/草莓砖闪烁;检查点在上格显示旗帜。
+- **主题渲染**:方块样式(17 种)、方块配色、天空渐变与背景都按关卡文件参数还原(素材取自游戏 `Cube.baf` /
+  `skyColours`)。注意:游戏编辑器的「试玩」沿用编辑器当前主题,**不会读取文件里保存的主题**;想核对真实主题,
+  请重启游戏后从「我的播放列表」进入,或直接以本页面为准。
 - **关卡管理**:每个文件最多 15 关;条目悬停 ✏ 重命名 / 🗑 删除;「＋ 加关」;
   属性栏可改关卡名称、游戏模式、限时。
 - **新建文件**:「＋ 新建文件」直接向存档文件夹写入一个空白地图(自动补边框环)。
@@ -57,6 +60,7 @@ BattleBlock Theater 自制地图(Steam 存档文件夹内的无扩展名地图�
 - `gen_blocks.mjs` — 生成 `web/js/blocks.js`(方块元数据;素材表来自 JoshuaBragg table.html,MIT)
 - `assets_gen.py` — 生成 `web/js/assets.js`(色板 + 关卡/主题背景映射)
 - `baf.js` — Node 侧 BAF 容器解析(zlib + DDS/DXT5 → PNG),离线出图用
+- `gen_cube_styles.cjs` — 从游戏 `Cube.baf` 导出 17 种方块样式到 `web/res/cubeStyles/`
 - `anim_map.json` — 人工固化的方块动画帧段映射
 - `make_demo.mjs` — 从 Steam 存档目录复制地图到 `web/demo/`
 - `serve.py` — 本地 no-store 静态服务器(`python tools\serve.py 8765`)
