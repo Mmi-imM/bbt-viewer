@@ -1,18 +1,17 @@
 {
   "note": "P5.1 人工固化映射:block id(十进制)→ .baf 帧段。rot=源帧顺时针旋转角度(方向块共用同一源帧,出图时旋出各向);start/count=帧段(缺省 0/全部);loop=是否循环;over=叠层模式(静态贴图先入缓存,动画帧每帧叠在其上;缺省为整格替换)。blinks=P5.1 闪烁对(id 带内容物砖块 ↔ alt 裸内容物,全局时钟 2 秒交替,动画关=恒 id 态)。人工依据:sidecar 剪辑名 + 对照表目视 + 帧间 SAD 连续性;像素匹配分数仅参考(编辑器贴图与游戏帧画风不同)。",
   "decisions": {
-    "keep": "20 云(CloudBlock 云絮循环 kCloudClip);11/12 水(watercube 帧 18-33 波浪水面+气泡,over 叠层:静态水体在上沿叠波浪帧)",
-    "static_p5_1": "47-54 尖刺(spiketrap 帧只含刺的叠层,整格替换丢方块体 → 回静态原贴图,游戏内刺无动画需求);35-38 激光(laserblock 三帧替换后发射器外观丢失 → 回静态原贴图);39-46 风扇(FanBlock 27 帧为多元素混剪,顺序播放必乱 → tools/extract_baf.js statics 取帧 3 按方向旋出静态风扇面覆写 27-2E.png)",
+    "keep": "20 云(CloudBlock 云絮循环 kCloudClip);11/12 水(P5.2 回退静态:用户反馈波浪水面效果不佳,移除 watercube 叠层,回静态水体贴图)",
+    "static_p5_1": "47-54 尖刺(spiketrap 帧只含刺的叠层,整格替换丢方块体 → 回静态原贴图,游戏内刺无动画需求);35-38 激光(laserblock 三帧替换后发射器外观丢失 → 回静态原贴图);39-46 风扇(P5.2 回退:用户对照原始分享贴图确认风扇=方块体+方向箭头外观,git restore 回 71e0d70 版 27-2E.png,statics 命令废弃不再从 FanBlock.baf 出图)",
     "renderer_p5_1": "检查点 106/107 双格实体由渲染端处理(本格实心块底座+上一格旗帜派生显示,checkpoint_cube 旗面与金座分裂暂不启用);隐藏砖块 29-32 走 blinks 闪烁,非 baf 驱动",
     "skip_v1": "传送门 63-70(TeleportBlock 盒体/光环/灯条混元素);传送带 16/17;锯 149/150;光平台 33/34;激光段 207-222(方向不明,保留静态读向);弹簧/木传送/牌/轨道:无对应 baf;8:无贴图"
   },
   "entries": [
-    { "id": 20, "baf": "CloudBlock.baf", "start": 0, "count": 6, "loop": true, "note": "云絮循环 kCloudClip" },
-
-    { "id": 11, "baf": "watercube.baf", "start": 18, "count": 16, "fps": 12, "loop": true, "over": true, "note": "水 1:静态水体+波浪水面叠层" },
-    { "id": 12, "baf": "watercube.baf", "start": 18, "count": 16, "fps": 12, "loop": true, "over": true, "note": "水 2:同上" }
+    { "id": 20, "baf": "CloudBlock.baf", "start": 0, "count": 6, "loop": true, "note": "云絮循环 kCloudClip" }
   ],
   "blinks": [
+    { "id": 27, "alt": 0, "note": "假砖 1:常态实心 ↔ Air(P5.2 用户要求闪烁)" },
+    { "id": 28, "alt": 0, "note": "假砖 2:常态实心 ↔ Air" },
     { "id": 29, "alt": 129, "note": "藏宝石砖 ↔ 裸宝石" },
     { "id": 30, "alt": 129, "note": "藏宝石砖 2 ↔ 裸宝石" },
     { "id": 31, "alt": 131, "note": "藏草莓砖 ↔ 裸草莓" },

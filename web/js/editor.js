@@ -248,6 +248,26 @@ window.BBTEditor = (() => {
     status(`已吸取:${nm}(0x${id.toString(16).toUpperCase().padStart(2, "0")})`);
   }
 
+  // ---------- P5.2 分类/方块循环(Z/C 切分类,A/D 切当前分类内方块) ----------
+  function cycleCategory(delta) {
+    const keys = B.CATEGORIES.map(c => c.key);
+    const i = keys.indexOf(curCat);
+    curCat = keys[(((i < 0 ? 0 : i) + delta) % keys.length + keys.length) % keys.length];
+    refreshPalette();
+    renderHook();
+    return true;
+  }
+
+  function cycleSelection(delta) {
+    const ids = catIds(curCat);
+    if (!ids || !ids.length) return false;
+    const i = ids.indexOf(selectedId);
+    selectedId = ids[(((i < 0 ? 0 : i) + delta) % ids.length + ids.length) % ids.length];
+    refreshPalette();
+    renderHook();
+    return true;
+  }
+
   function syncCatToSelection() {
     if (selectedId >= 230) return;            // 特殊 E6-FF 无页签,保持当前页
     const cat = B.CATEGORY_OF[selectedId];
@@ -531,7 +551,7 @@ window.BBTEditor = (() => {
     get enabled() { return enabled; },
     get selectedId() { return selectedId; },
     get tool() { return tool; },
-    setTool, setDir, cycleVariant, eyedrop, paint, flagOwnerAt,
+    setTool, setDir, cycleVariant, cycleCategory, cycleSelection, eyedrop, paint, flagOwnerAt,
     beginStroke, endStroke, setSelModeUI,
     undo, redo, canUndo, canRedo,
     status, updateUndoButtons, refreshPalette,

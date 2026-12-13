@@ -15,29 +15,19 @@
    "loop": true,
    "over": false,
    "note": "云絮循环 kCloudClip"
-  },
-  {
-   "id": 11,
-   "sheet": "watercube.png",
-   "start": 18,
-   "frameCount": 16,
-   "fps": 12,
-   "loop": true,
-   "over": true,
-   "note": "水 1:静态水体+波浪水面叠层"
-  },
-  {
-   "id": 12,
-   "sheet": "watercube.png",
-   "start": 18,
-   "frameCount": 16,
-   "fps": 12,
-   "loop": true,
-   "over": true,
-   "note": "水 2:同上"
   }
  ],
  "blinks": [
+  {
+   "id": 27,
+   "alt": 0,
+   "note": "假砖 1:常态实心 ↔ Air(P5.2 用户要求闪烁)"
+  },
+  {
+   "id": 28,
+   "alt": 0,
+   "note": "假砖 2:常态实心 ↔ Air"
+  },
   {
    "id": 29,
    "alt": 129,

@@ -7,8 +7,8 @@
  *   extract                 按 tools/anim_map.json(人工固化)出图:
  *                           web/res/animSprites/<BafName>.png(横条,50x40/帧)+ manifest.json
  *                           (entries 透传 over 叠层标志;blinks 段写入 manifest;清理孤儿横条图)
- *   statics                 P5.1:FanBlock.baf 帧 3(完整风扇面)按方向旋出静态贴图,
- *                           覆写 web/res/blockSprites/27-2E.png(风扇 39-46 去动画)
+ *   statics                 P5.2:风扇回退原始分享贴图(JoshuaBragg 表套)——
+ *                           不再从 FanBlock.baf 帧 3 覆写,命令保留仅作占位自检
  *   test                    decodePng 自检(257 张贴图解码 + 重编码往返)
  *
  * 匹配原理:
@@ -296,37 +296,16 @@ function cmdExtract() {
 
 /* ---------- statics ---------- */
 
-// P5.1:风扇去动画。FanBlock.baf 帧 3 是完整风扇面(安装座+格栅+叶 hub,朝右 3/4 视角),
-// 其余 26 帧为多元素混剪(立方体/面板/风点…),顺序播放必乱 → 取帧 3 按方向旋出静态面。
-// 旋转约定与尖刺一致(源帧朝右):right=0°、down=90°、left=180°、up=270°;
-// 激活变体(40/42/44/46)与同向基础变体共用贴图(游戏内激活差异不在贴图)。
-const FAN_FRAME = 3;
-const FAN_IDS = [
-  [39, 0], [40, 0],       // Fan Right / Right Activated
-  [45, 90], [46, 90],     // Fan Down / Down Activated
-  [41, 180], [42, 180],   // Fan Left / Left Activated
-  [43, 270], [44, 270],   // Fan Up / Up Activated
-];
+// P5.2:风扇外观回退。P5.1 曾用 FanBlock.baf 帧 3(裸风扇面,无方块体)覆写 27-2E.png,
+// 用户目视对照原始分享贴图(JoshuaBragg 表套,方块体+红X+方向箭头)后确认:
+// 游戏内风扇 = 原始贴图外观 → 已 git restore 回 71e0d70 版本,不再从 baf 出图。
+// 命令保留为占位(仅报告),防止旧流程误覆写。
+const FAN_IDS = [39, 40, 41, 42, 43, 44, 45, 46];
 
 function cmdStatics() {
-  const { ddsBuffers } = readBaf(fs.readFileSync(path.join(GAME_DIR, "FanBlock.baf")));
-  if (ddsBuffers.length <= FAN_FRAME)
-    throw new Error("FanBlock 帧数不足:" + ddsBuffers.length);
-  const dec = decodeDds(ddsBuffers[FAN_FRAME]);
-  for (const [id, rot] of FAN_IDS) {
-    const src = rot ? rotate90(dec.rgba, dec.width, dec.height, rot / 90) : dec.rgba;
-    const small = downscale(src, dec.width, dec.height, SPRITE_W, SPRITE_H);
-    const png = encodePng(small, SPRITE_W, SPRITE_H);
-    const name = id.toString(16).toUpperCase().padStart(2, "0") + ".png";
-    fs.writeFileSync(path.join(SPRITE_DIR, name), png);
-    // 自检:编码→解码往返逐像素一致
-    const rt = decodePng(png);
-    let diff = 0;
-    for (let i = 0; i < small.length; i++) if (rt.rgba[i] !== small[i]) diff++;
-    if (diff) throw new Error(name + " 往返不一致:" + diff + " 字节");
-    console.log("  " + name + " ← FanBlock f" + FAN_FRAME + " rot" + rot + "°");
-  }
-  console.log("statics:" + FAN_IDS.length + " 张风扇面 → " + SPRITE_DIR);
+  console.log("P5.2:风扇 27-2E.png 使用原始分享贴图(方块体+方向箭头),statics 不再生成。");
+  console.log("如需回退验证:git diff --stat web/res/blockSprites/2[7-E].png 应为空。");
+  console.log("statics:" + FAN_IDS.length + " 个风扇 id 均为原始贴图");
 }
 
 /* ---------- test ---------- */

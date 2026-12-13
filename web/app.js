@@ -164,6 +164,9 @@ function blinkDisplayId(id) {
 // 画一个格子:动画帧优先,sheet 未就绪/动画关 → 静态贴图。
 // P5.1:闪烁对按相位显示;检查点画底座+上一格旗帜(悬停虚影/剪贴板预览同此双格外观)。
 // 返回 "anim"(已画动画帧)/ 静态缓存条目;调用方据此决定回退底色。
+// P5.2 弹簧(100-105):游戏内表现为与下方方块重叠半格 → 贴图整体下移半格绘制。
+const isSpringId = (id) => id >= 100 && id <= 105;
+
 function drawCellSprite(c2, id, sx, sy, cw, chh) {
   if (isCheckpointId(id)) {
     const base = getSprite(CP_BASE_ID);
@@ -173,16 +176,17 @@ function drawCellSprite(c2, id, sx, sy, cw, chh) {
     return base;
   }
   id = blinkDisplayId(id);
+  const yOff = isSpringId(id) ? chh / 2 : 0;
   const e = animEntryFor(id);
   if (e) {
     const fs = ANIM.frameState(e);
     if (fs) {
-      c2.drawImage(fs.img, fs.fi * fs.w, 0, fs.w, fs.h, sx, sy, cw, chh);
+      c2.drawImage(fs.img, fs.fi * fs.w, 0, fs.w, fs.h, sx, sy + yOff, cw, chh);
       return "anim";
     }
   }
   const s = getSprite(id);
-  if (s && s.state === "ok") c2.drawImage(s.img, sx, sy, cw, chh);
+  if (s && s.state === "ok") c2.drawImage(s.img, sx, sy + yOff, cw, chh);
   return s;
 }
 
@@ -822,13 +826,15 @@ function buildMapCache(lv, rect) {
       }
       // P5.1 闪烁:相位 1 → 裸内容物贴图
       const did = blinkDisplayId(id);
+      if (!did) continue;   // P5.2 假砖 27/28 闪烁目标态 = Air(getSprite(0)=null)
       // 动画层接管:开且 sheet 就绪 → 留空,由 render() 每帧叠当前帧
       // (over:true 叠层模式例外:静态水体先入缓存,波浪帧由 render() 叠上)
       const ae = animEntryFor(did);
       if (ae && animSheetOk(ae) && !ae.over) continue;
       const s = getSprite(did);
       if (s.state === "ok") {
-        mctx.drawImage(s.img, sx, sy, cw, chh);
+        // P5.2 弹簧下移半格(与游戏内重叠表现一致)
+        mctx.drawImage(s.img, sx, sy + (isSpringId(did) ? chh / 2 : 0), cw, chh);
       } else if (s.state === "fail") {
         mctx.fillStyle = "#e05a8a";
         mctx.fillRect(sx, sy, cw, chh);
@@ -1148,6 +1154,15 @@ window.addEventListener("keydown", (e) => {
     // E/Q 变体
     if (e.key === "e" || e.key === "E") { e.preventDefault(); ED.cycleVariant(1); return; }
     if (e.key === "q" || e.key === "Q") { e.preventDefault(); ED.cycleVariant(-1); return; }
+    // P5.2 Z/C 切换分类页,A/D 在当前分类内循环方块(仅无修饰键)
+    if (!e.ctrlKey && !e.metaKey && !e.altKey &&
+        "zcadZCAD".includes(e.key) && e.key.length === 1) {
+      const lk = e.key.toLowerCase();
+      if (lk === "z") { e.preventDefault(); ED.cycleCategory(-1); return; }
+      if (lk === "c") { e.preventDefault(); ED.cycleCategory(1); return; }
+      if (lk === "a") { e.preventDefault(); ED.cycleSelection(-1); return; }
+      if (lk === "d") { e.preventDefault(); ED.cycleSelection(1); return; }
+    }
     // B 切换橡皮
     if (e.key === "b" || e.key === "B") {
       e.preventDefault();
