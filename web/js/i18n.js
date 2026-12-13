@@ -11,8 +11,8 @@ window.BBTI18N = (() => {
   "use strict";
 
   const LANGS = [
-    { id: "zh", zh: "中文", en: "Chinese" },
-    { id: "en", zh: "英文", en: "English" },
+    { id: "zh", label: "中文" },
+    { id: "en", label: "English" },
   ];
   const LS_KEY = "bbt.lang";
 
@@ -433,9 +433,9 @@ window.BBTI18N = (() => {
     return pack[key] != null ? pack[key] : (HTML.zh[key] || "");
   }
 
-  // 语言名称:用当前界面语言显示(英文界面不出现中文)
+  // 语言名称:固定用该语言自己的写法(中文 / English),不随界面语言变化
   function langLabel(l) {
-    return l[lang] || l.en || l.id;
+    return l.label || l.id;
   }
 
   function applyStatic(root) {
