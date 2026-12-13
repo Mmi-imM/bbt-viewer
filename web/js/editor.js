@@ -1,0 +1,418 @@
+/*
+ * bbt-editor.js — P2 编辑器核心
+ *
+ * 职责:
+ *   1. 分类方块调色板(8 大类 + 特殊 E6-FF,数据来自 js/blocks.js)
+ *   2. 当前选中方块 / 画笔·橡皮工具 / 方向·变体切换
+ *   3. TAB 吸管
+ *   4. 撤销/重做(按 文件:关卡 键控的快照栈)
+ *   5. 放置校验(数量上限规则,含出生笼限 1)
+ *
+ * 与 app.js 的约定:app.js 负责 DOM 事件(canvas 鼠标/键盘)与相机,
+ * 本模块只管"选什么、怎么改、能不能改"。getLevel() 由 app 注入,
+ * 返回当前关卡对象(含 grid:Uint8Array 视图)。
+ */
+window.BBTEditor = (() => {
+  "use strict";
+
+  const B = window.BBTBlocks;
+  const NAMES = window.BBT_BLOCK_NAMES || {};
+
+  // ---------- 状态 ----------
+  let enabled = false;
+  let selectedId = 7;              // 默认 Block 1
+  let tool = "paint";              // "paint" | "erase"
+  let curCat = B.CATEGORIES[0].key; // 当前分类页
+  const undoMap = new Map();       // "fi:li" -> { stack:Uint8Array[], idx:int }
+  let getLevel = () => null;       // app 注入
+  let onDirty = () => {};          // app 注入(fi 参数)
+  let onStatus = () => {};         // app 注入(msg)
+
+  let dom = null;                  // { root, selLabel, undoBtn, redoBtn, gridEl }
+  let statusTimer = 0;
+
+  // ---------- 校验 ----------
+  function ruleFor(id) {
+    return B.LIMITS.find(r => r.ids.includes(id)) || null;
+  }
+
+  function countIds(grid, ids) {
+    const set = new Set(ids);
+    let n = 0;
+    for (let i = 0; i < grid.length; i++) if (set.has(grid[i])) n++;
+    return n;
+  }
+
+  // ---------- 撤销/重做 ----------
+  // 状态栈:stack[0] = 该关初始状态,idx 指向当前状态。
+  // 笔画/单次操作提交时 push 改动后的状态并前移 idx。
+  function key(fi, li) { return fi + ":" + li; }
+
+  function stackFor(fi, li) {
+    const k = key(fi, li);
+    let s = undoMap.get(k);
+    if (!s) { s = { stack: [], idx: -1, active: false, changed: false }; undoMap.set(k, s); }
+    return s;
+  }
+
+  function ensureInit(fi, li) {
+    const s = stackFor(fi, li);
+    const lv = getLevel();
+    if (s.idx < 0 && lv) { s.stack = [lv.grid.slice()]; s.idx = 0; }
+    return s;
+  }
+
+  // 笔画开始(mousedown / Delete 单次操作前)
+  function beginStroke(fi, li) {
+    const s = ensureInit(fi, li);
+    s.active = true;
+    s.changed = false;
+  }
+
+  // 笔画提交(mouseup):有实际改动才入栈
+  function endStroke(fi, li) {
+    const s = stackFor(fi, li);
+    if (!s.active) return;
+    s.active = false;
+    const lv = getLevel();
+    if (!s.changed || !lv) return;
+    s.changed = false;
+    s.stack = s.stack.slice(0, s.idx + 1);       // 丢弃 redo 尾巴
+    s.stack.push(lv.grid.slice());
+    if (s.stack.length > 101) s.stack.shift();
+    s.idx = s.stack.length - 1;
+  }
+
+  function undo(fi, li) {
+    const lv = getLevel();
+    if (!lv) return false;
+    const s = ensureInit(fi, li);
+    if (s.idx <= 0) return false;
+    s.idx--;
+    lv.grid.set(s.stack[s.idx]);
+    afterMutate(fi);
+    return true;
+  }
+
+  function redo(fi, li) {
+    const lv = getLevel();
+    if (!lv) return false;
+    const s = ensureInit(fi, li);
+    if (s.idx >= s.stack.length - 1) return false;
+    s.idx++;
+    lv.grid.set(s.stack[s.idx]);
+    afterMutate(fi);
+    return true;
+  }
+
+  function canUndo(fi, li) { const s = ensureInit(fi, li); return s.idx > 0; }
+  function canRedo(fi, li) { const s = ensureInit(fi, li); return s.idx < s.stack.length - 1; }
+
+  function afterMutate(fi) {
+    onDirty(fi);
+    refreshSelLabel();
+    scheduleRenderHook();
+  }
+
+  let renderHook = () => {};
+  function scheduleRenderHook() { renderHook(); }
+
+  // ---------- 方向 / 变体 ----------
+  function familyKeyOf(id) { return B.FAMILY_OF[id] || null; }
+
+  function dirOf(id) {
+    const fk = familyKeyOf(id);
+    if (!fk) return null;
+    const fam = B.FAMILIES[fk];
+    for (const d of fam.dirOrder)
+      for (let v = 0; v < fam.variantCount; v++)
+        if (fam.dirBase[d] + v === id) return d;
+    return null;
+  }
+
+  function variantOf(id) {
+    const fk = familyKeyOf(id);
+    if (!fk) return 0;
+    const fam = B.FAMILIES[fk];
+    for (const d of fam.dirOrder)
+      for (let v = 0; v < fam.variantCount; v++)
+        if (fam.dirBase[d] + v === id) return v;
+    return 0;
+  }
+
+  function setDir(dir) {
+    const fk = familyKeyOf(selectedId);
+    if (!fk) return false;
+    const fam = B.FAMILIES[fk];
+    if (!(dir in fam.dirBase)) return false;
+    const v = Math.min(variantOf(selectedId), fam.variantCount - 1);
+    selectedId = fam.dirBase[dir] + v;
+    syncCatToSelection();
+    refreshPalette();
+    return true;
+  }
+
+  function cycleVariant(delta) {
+    const fk = familyKeyOf(selectedId);
+    if (!fk) return false;
+    const fam = B.FAMILIES[fk];
+    if (fam.variantCount < 2) return false;
+    const dir = dirOf(selectedId);
+    if (!dir) return false;
+    const v = (variantOf(selectedId) + delta + fam.variantCount) % fam.variantCount;
+    selectedId = fam.dirBase[dir] + v;
+    refreshPalette();
+    return true;
+  }
+
+  // ---------- 放置 / 擦除 ----------
+  /*
+   * 在 (c,r) 放置或擦除。erase=true 擦除。
+   * 笔画/单次操作须先 beginStroke(fi,li),完成后 endStroke(fi,li);
+   * 未激活笔画时调用也会生效(视为单格操作并立即提交)。
+   * 返回错误消息字符串;成功或无变化返回 null。
+   */
+  function paint(c, r, erase, _unused, fi, li) {
+    const lv = getLevel();
+    if (!lv) return null;
+    if (c < 0 || r < 0 || c >= lv.w || r >= lv.h) return null;
+    const idx = r * lv.w + c;
+    const cur = lv.grid[idx];
+    const s = stackFor(fi, li);
+
+    const doChange = (newVal) => {
+      const before = lv.grid.slice();           // 改动前快照(初始化用)
+      lv.grid[idx] = newVal;
+      if (s.active) {
+        s.changed = true;
+      } else {
+        // 单格操作:立即提交
+        if (s.idx < 0) { s.stack = [before]; s.idx = 0; }
+        s.stack = s.stack.slice(0, s.idx + 1);
+        s.stack.push(lv.grid.slice());
+        if (s.stack.length > 101) s.stack.shift();
+        s.idx = s.stack.length - 1;
+      }
+      afterMutate(fi);
+    };
+
+    if (erase) {
+      if (cur === 0) return null;
+      doChange(0);
+      return null;
+    }
+
+    if (cur === selectedId) return null;
+
+    // 数量上限校验
+    const rule = ruleFor(selectedId);
+    if (rule) {
+      const n = countIds(lv.grid, rule.ids);
+      if (n >= rule.max) {
+        return `${rule.zh} 已达上限 ${rule.max}(当前 ${n})`;
+      }
+    }
+
+    doChange(selectedId);
+    return null;
+  }
+
+  // ---------- 吸管 ----------
+  function eyedrop(id) {
+    if (id == null || id < 0 || id > 0xff) return;
+    selectedId = id;
+    syncCatToSelection();
+    setTool("paint");
+    refreshPalette();
+    const nm = NAMES[id] || `ID ${id}`;
+    status(`已吸取:${nm}(0x${id.toString(16).toUpperCase().padStart(2, "0")})`);
+  }
+
+  function syncCatToSelection() {
+    const cat = selectedId >= 230 ? "special" : B.CATEGORY_OF[selectedId];
+    if (cat) curCat = cat;
+  }
+
+  // ---------- 工具切换 ----------
+  function setTool(t) {
+    tool = (t === "erase") ? "erase" : "paint";
+    if (dom) {
+      dom.paintBtn.classList.toggle("active", tool === "paint");
+      dom.eraseBtn.classList.toggle("active", tool === "erase");
+      dom.root.classList.toggle("erasing", tool === "erase");
+    }
+  }
+
+  // ---------- 调色板 DOM ----------
+  function spriteSrc(id) {
+    return "res/blockSprites/" + id.toString(16).toUpperCase().padStart(2, "0") + ".png";
+  }
+
+  function catLabel(key) {
+    if (key === "special") return { zh: "特殊 E6–FF" };
+    return B.CATEGORIES.find(c => c.key === key) || { zh: key };
+  }
+
+  function catIds(key) {
+    return key === "special" ? B.SPECIAL : (B.CATEGORIES.find(c => c.key === key) || { ids: [] }).ids;
+  }
+
+  function buildPalette(root) {
+    root.innerHTML = "";
+    dom = { root };
+
+    // 工具行
+    const tools = document.createElement("div");
+    tools.className = "pal-tools";
+
+    dom.paintBtn = document.createElement("button");
+    dom.paintBtn.textContent = "🖌 画笔";
+    dom.paintBtn.title = "左键放置选中方块(快捷键 B 切换橡皮)";
+    dom.paintBtn.addEventListener("click", () => setTool("paint"));
+
+    dom.eraseBtn = document.createElement("button");
+    dom.eraseBtn.textContent = "🧽 橡皮";
+    dom.eraseBtn.title = "左键擦除(快捷键 B 切换;右键随时擦除)";
+    dom.eraseBtn.addEventListener("click", () => setTool("erase"));
+
+    tools.append(dom.paintBtn, dom.eraseBtn);
+
+    const sep = document.createElement("span");
+    sep.className = "pal-sep";
+    tools.appendChild(sep);
+
+    dom.undoBtn = document.createElement("button");
+    dom.undoBtn.textContent = "↩ 撤销";
+    dom.undoBtn.title = "Ctrl+Z";
+    dom.undoBtn.addEventListener("click", () => {
+      if (window.BBTAppState && window.BBTAppState.undoCurrent()) refreshPalette();
+    });
+    dom.redoBtn = document.createElement("button");
+    dom.redoBtn.textContent = "↪ 重做";
+    dom.redoBtn.title = "Ctrl+Y";
+    dom.redoBtn.addEventListener("click", () => {
+      if (window.BBTAppState && window.BBTAppState.redoCurrent()) refreshPalette();
+    });
+    tools.append(dom.undoBtn, dom.redoBtn);
+
+    dom.selLabel = document.createElement("span");
+    dom.selLabel.className = "pal-sel";
+    tools.appendChild(dom.selLabel);
+
+    dom.status = document.createElement("span");
+    dom.status.className = "pal-status";
+    tools.appendChild(dom.status);
+
+    root.appendChild(tools);
+
+    // 分类页签
+    const tabs = document.createElement("div");
+    tabs.className = "pal-tabs";
+    const allCats = B.CATEGORIES.map(c => c.key).concat(["special"]);
+    for (const ck of allCats) {
+      const t = document.createElement("button");
+      t.className = "pal-tab";
+      t.dataset.cat = ck;
+      t.textContent = catLabel(ck).zh;
+      t.addEventListener("click", () => { curCat = ck; refreshPalette(); });
+      tabs.appendChild(t);
+    }
+    root.appendChild(tabs);
+
+    // 方块格子
+    dom.gridEl = document.createElement("div");
+    dom.gridEl.className = "pal-grid";
+    root.appendChild(dom.gridEl);
+
+    setTool(tool);
+    refreshPalette();
+  }
+
+  function refreshPalette() {
+    if (!dom) return;
+    // 页签高亮
+    dom.root.querySelectorAll(".pal-tab").forEach(t =>
+      t.classList.toggle("active", t.dataset.cat === curCat));
+    // 方块
+    dom.gridEl.innerHTML = "";
+    for (const id of catIds(curCat)) {
+      const chip = document.createElement("button");
+      chip.className = "chip" + (id === selectedId ? " selected" : "");
+      chip.title = `${NAMES[id] || "?"} — 0x${id.toString(16).toUpperCase().padStart(2, "0")}`;
+      const img = document.createElement("img");
+      img.src = spriteSrc(id);
+      img.alt = "";
+      chip.appendChild(img);
+      if (id >= 230) {
+        const tag = document.createElement("span");
+        tag.className = "chip-tag";
+        tag.textContent = id.toString(16).toUpperCase();
+        chip.appendChild(tag);
+      }
+      chip.addEventListener("click", () => {
+        selectedId = id;
+        setTool("paint");
+        refreshPalette();
+      });
+      dom.gridEl.appendChild(chip);
+    }
+    refreshSelLabel();
+  }
+
+  function refreshSelLabel() {
+    if (!dom) return;
+    const nm = NAMES[selectedId] || "?";
+    const fam = familyKeyOf(selectedId);
+    let extra = "";
+    if (fam) {
+      const famZh = { spike: "尖刺", fan: "风扇", rail: "轨道", teleporter: "传送门",
+        laserSrc: "激光源", laserSeg: "激光段", woodTrans: "木质过渡块", sign: "指示牌",
+        conveyor: "传送带", lightPlat: "蓝光板", saw: "锯", spring: "弹射板" }[fam] || fam;
+      const d = dirOf(selectedId);
+      extra = ` · ${famZh}${d ? "(" + (B.DIR_ZH[d] || d) + ")" : ""}${B.FAMILIES[fam].variantCount > 1 ? " · E/Q 换变体" : ""}`;
+    }
+    dom.selLabel.textContent = `选中:${nm}${extra}`;
+    if (dom.undoBtn) dom.undoBtn.disabled = true;   // app 注入的 canUndo 状态由 updateUndoButtons 处理
+  }
+
+  function updateUndoButtons(fi, li) {
+    if (!dom) return;
+    dom.undoBtn.disabled = !canUndo(fi, li);
+    dom.redoBtn.disabled = !canRedo(fi, li);
+  }
+
+  function status(msg) {
+    if (!dom) { onStatus(msg); return; }
+    dom.status.textContent = msg;
+    clearTimeout(statusTimer);
+    statusTimer = setTimeout(() => { if (dom) dom.status.textContent = ""; }, 3500);
+  }
+
+  // ---------- 对外 ----------
+  function setEnabled(on) {
+    enabled = !!on;
+    if (!enabled) setTool("paint");
+    return enabled;
+  }
+
+  function clearUndo() { undoMap.clear(); }
+
+  return {
+    buildPalette, setEnabled, clearUndo,
+    get enabled() { return enabled; },
+    get selectedId() { return selectedId; },
+    get tool() { return tool; },
+    setTool, setDir, cycleVariant, eyedrop, paint,
+    beginStroke, endStroke,
+    undo, redo, canUndo, canRedo,
+    status, updateUndoButtons, refreshPalette,
+    bind(getLevelFn, hooks) {
+      getLevel = getLevelFn;
+      if (hooks) {
+        if (hooks.onDirty) onDirty = hooks.onDirty;
+        if (hooks.onStatus) onStatus = hooks.onStatus;
+        if (hooks.onRender) renderHook = hooks.onRender;
+      }
+    },
+  };
+})();

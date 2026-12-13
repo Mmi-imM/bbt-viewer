@@ -1,8 +1,9 @@
-/* BBT 自制地图查看器 — P1:文件夹访问 + 游戏内关卡名(P2 起扩展为编辑器) */
+/* BBT 自制地图查看器/编辑器 — P2:分类调色板 + 放置/擦除/吸管/方向/变体/撤销/校验 */
 (() => {
 "use strict";
 
 const F = window.BBTFormat;
+const ED = window.BBTEditor;
 const NAMES = window.BBT_BLOCK_NAMES || {};
 const ASSETS = window.BBT_ASSETS || { sky: [], bg: [], sbg: [], gameModes: [] };
 const CELL_W = 40;           // 单元格基准宽(游戏内格子宽高比 1.25:1)
@@ -20,6 +21,9 @@ const state = {
   hover: null,
   dragging: false,
   demo: false,
+  writable: false,           // 可写(有句柄)或演示快照
+  edit: false,               // 编辑模式
+  stroke: null,              // {erase:bool, pushed:bool} 当前笔画
 };
 
 // ---------- DOM ----------
@@ -37,6 +41,10 @@ const modeBadge = document.getElementById("mode-badge");
 const btnPick = document.getElementById("btn-pick");
 const btnReauth = document.getElementById("btn-reauth");
 const btnDemo = document.getElementById("btn-demo");
+const btnEdit = document.getElementById("btn-edit");
+const paletteEl = document.getElementById("palette");
+const hintEl = document.getElementById("hint");
+const hintEditEl = document.getElementById("hint-edit");
 
 function showError(msg) {
   errorEl.hidden = false;
@@ -118,6 +126,42 @@ function gameModeName(params) {
   return (gm >= 0 && gm < (ASSETS.gameModes || []).length) ? ASSETS.gameModes[gm] : `?(${gm})`;
 }
 
+// ---------- 编辑模式(P2) ----------
+function markDirty(fi) {
+  const e = state.entries[fi];
+  if (e) { e.model.dirty = true; buildSidebar(); markActive(); }
+}
+
+function setEditMode(on) {
+  state.edit = on && state.writable;
+  ED.setEnabled(state.edit);
+  paletteEl.hidden = !state.edit;
+  hintEl.hidden = state.edit;
+  hintEditEl.hidden = !state.edit;
+  btnEdit.classList.toggle("active", state.edit);
+  btnEdit.textContent = state.edit ? "✏️ 编辑中" : "✏️ 编辑";
+  canvas.classList.toggle("editing", state.edit);
+  document.getElementById("stage").classList.toggle("editing", state.edit);
+  updateUndoBtns();
+  if (currentLevel()) fitView();
+  scheduleRender();
+}
+
+function updateUndoBtns() {
+  ED.updateUndoButtons(state.fileIdx, state.levelIdx);
+}
+
+window.BBTAppState = {
+  undoCurrent() { return ED.undo(state.fileIdx, state.levelIdx); },
+  redoCurrent() { return ED.redo(state.fileIdx, state.levelIdx); },
+};
+
+// 编辑器 → app 钩子
+ED.bind(() => currentLevel(), {
+  onDirty: (fi) => { markDirty(fi); },
+  onRender: () => { updateUndoBtns(); scheduleRender(); },
+});
+
 // ---------- 侧栏 ----------
 function buildSidebar() {
   fileList.innerHTML = "";
@@ -138,7 +182,8 @@ function buildSidebar() {
     const count = document.createElement("span");
     count.className = "count";
     const warn = (!magicOk(e.model) || e.model.warnings.length) ? " ⚠" : "";
-    count.textContent = usedLevels(e.model).length + " 关" + warn;
+    const dirty = e.model.dirty ? "● " : "";
+    count.textContent = dirty + usedLevels(e.model).length + " 关" + warn;
     sum.append(label, count);
     det.appendChild(sum);
 
@@ -174,15 +219,21 @@ function markActive() {
 }
 
 // ---------- 视口 ----------
+function topPad() {
+  return (state.edit && !paletteEl.hidden) ? paletteEl.offsetHeight : 0;
+}
+
 function fitView() {
   const lv = currentLevel();
   if (!lv) return;
   const rect = canvas.getBoundingClientRect();
+  const pad = topPad();
   const lw = lv.w * CELL_W, lh = lv.h * CELL_H;
-  const scale = clamp(Math.min(rect.width / lw, rect.height / lh) * 0.92, MIN_SCALE, MAX_SCALE);
+  const availH = Math.max(80, rect.height - pad);
+  const scale = clamp(Math.min(rect.width / lw, availH / lh) * 0.92, MIN_SCALE, MAX_SCALE);
   state.cam.scale = scale;
   state.cam.x = (lw - rect.width / scale) / 2;
-  state.cam.y = (lh - rect.height / scale) / 2;
+  state.cam.y = (lh - availH / scale) / 2;
   scheduleRender();
 }
 
@@ -207,8 +258,9 @@ function render() {
   if (!lv) return;
 
   const { x, y, scale } = state.cam;
+  const pad = topPad();
   const lw = lv.w * CELL_W, lh = lv.h * CELL_H;
-  const lx = -x * scale, ly = -y * scale;       // 地图左上角(屏幕坐标)
+  const lx = -x * scale, ly = pad - y * scale;       // 地图左上角(屏幕坐标)
   const lws = lw * scale, lhs = lh * scale;
 
   // 1) 天空渐变(skyColour 索引 → 平均色表)
@@ -243,7 +295,7 @@ function render() {
 
   for (let r = r0; r <= r1; r++) {
     const rowOff = r * lv.w;
-    const sy = (r * CELL_H - y) * scale;
+    const sy = (r * CELL_H - y) * scale + pad;
     for (let c = c0; c <= c1; c++) {
       const id = lv.grid[rowOff + c];
       if (!id) continue;
@@ -263,12 +315,21 @@ function render() {
   ctx.lineWidth = 1;
   ctx.strokeRect(lx + 0.5, ly + 0.5, lws - 1, lhs - 1);
 
-  // 6) 悬停高亮
-  if (state.hover) {
+  // 6) 编辑模式:悬停选择框 + 选中方块虚影
+  if (state.hover && state.edit) {
     const { c, r } = state.hover;
-    ctx.strokeStyle = "#f0c33c";
+    const sx = (c * CELL_W - x) * scale, sy = (r * CELL_H - y) * scale + pad;
+    if (ED.tool === "paint" && ED.selectedId) {
+      const s = getSprite(ED.selectedId);
+      if (s && s.state === "ok") {
+        ctx.globalAlpha = 0.45;
+        ctx.drawImage(s.img, sx, sy, cw, chh);
+        ctx.globalAlpha = 1;
+      }
+    }
+    ctx.strokeStyle = ED.tool === "erase" ? "#e05a8a" : "#f0c33c";
     ctx.lineWidth = 2;
-    ctx.strokeRect((c * CELL_W - x) * scale + 1, (r * CELL_H - y) * scale + 1, cw - 2, chh - 2);
+    ctx.strokeRect(sx + 1, sy + 1, cw - 2, chh - 2);
   }
 }
 
@@ -276,7 +337,8 @@ function render() {
 canvas.addEventListener("wheel", (e) => {
   e.preventDefault();
   const rect = canvas.getBoundingClientRect();
-  const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+  const pad = topPad();
+  const mx = e.clientX - rect.left, my = e.clientY - rect.top - pad;
   const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
   const newScale = clamp(state.cam.scale * factor, MIN_SCALE, MAX_SCALE);
   if (newScale === state.cam.scale) return;
@@ -289,55 +351,86 @@ canvas.addEventListener("wheel", (e) => {
   scheduleRender();
 }, { passive: false });
 
-// ---------- 交互:平移 + 悬停 ----------
+// ---------- 交互:平移 + 放置笔画 ----------
 let lastPos = null;
 
+canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
 canvas.addEventListener("mousedown", (e) => {
-  if (e.button !== 0) return;
+  if (state.edit && (e.button === 0 || e.button === 2)) {
+    // 编辑模式:左键按当前工具、右键擦除,开始笔画
+    const erase = e.button === 2 || ED.tool === "erase";
+    state.stroke = { erase };
+    ED.beginStroke(state.fileIdx, state.levelIdx);
+    applyStrokeAtHover();
+    return;
+  }
+  if (e.button !== 0 && e.button !== 1) return;
   state.dragging = true;
   lastPos = [e.clientX, e.clientY];
   canvas.classList.add("grabbing");
 });
 
 window.addEventListener("mouseup", () => {
+  if (state.stroke) ED.endStroke(state.fileIdx, state.levelIdx);
   state.dragging = false;
+  state.stroke = null;
   lastPos = null;
   canvas.classList.remove("grabbing");
 });
+
+function cellFromMouse(mx, my) {
+  const lv = currentLevel();
+  if (!lv) return null;
+  const pad = topPad();
+  const c = Math.floor((state.cam.x + mx / state.cam.scale) / CELL_W);
+  const r = Math.floor((state.cam.y + (my - pad) / state.cam.scale) / CELL_H);
+  if (c < 0 || r < 0 || c >= lv.w || r >= lv.h) return null;
+  return { c, r };
+}
+
+function applyStrokeAtHover() {
+  if (!state.stroke || !state.hover) return;
+  const msg = ED.paint(state.hover.c, state.hover.r, state.stroke.erase,
+    false, state.fileIdx, state.levelIdx);
+  if (msg) ED.status(msg);
+  scheduleRender();
+}
 
 canvas.addEventListener("mousemove", (e) => {
   const rect = canvas.getBoundingClientRect();
   const mx = e.clientX - rect.left, my = e.clientY - rect.top;
 
-  if (state.dragging && lastPos) {
+  // 悬停格子
+  state.hover = cellFromMouse(mx, my);
+  const changed = true;   // 笔画期间也需重绘
+
+  if (state.stroke) {
+    applyStrokeAtHover();
+  } else if (state.dragging && lastPos) {
     state.cam.x -= (e.clientX - lastPos[0]) / state.cam.scale;
     state.cam.y -= (e.clientY - lastPos[1]) / state.cam.scale;
     lastPos = [e.clientX, e.clientY];
   }
 
-  // 悬停格子
-  const lv = currentLevel();
-  let hover = null;
-  if (lv) {
-    const c = Math.floor((state.cam.x + mx / state.cam.scale) / CELL_W);
-    const r = Math.floor((state.cam.y + my / state.cam.scale) / CELL_H);
-    if (c >= 0 && r >= 0 && c < lv.w && r < lv.h) hover = { c, r };
-  }
-  const changed = JSON.stringify(hover) !== JSON.stringify(state.hover);
-  state.hover = hover;
-
-  if (hover) {
-    const id = lv.grid[hover.r * lv.w + hover.c];
+  if (state.hover) {
+    const lv = currentLevel();
+    const id = lv.grid[state.hover.r * lv.w + state.hover.c];
     const name = NAMES[id] || (id === 0 ? "Air" : `未知方块 (${id})`);
+    let extra = "";
+    if (state.edit) {
+      const fam = window.BBTBlocks.FAMILY_OF[id];
+      extra = fam ? ` · 方向族 ${fam}` : "";
+    }
     tooltip.style.display = "block";
     tooltip.style.left = (e.clientX + 14) + "px";
     tooltip.style.top = (e.clientY + 16) + "px";
-    tooltip.textContent = `(${hover.c}, ${hover.r}) ${name} · ID ${id}`;
+    tooltip.textContent = `(${state.hover.c}, ${state.hover.r}) ${name} · ID ${id}${extra}`;
   } else {
     tooltip.style.display = "none";
   }
 
-  if (state.dragging || changed) scheduleRender();
+  if (state.dragging || state.stroke || changed) scheduleRender();
 });
 
 canvas.addEventListener("mouseleave", () => {
@@ -347,8 +440,56 @@ canvas.addEventListener("mouseleave", () => {
 });
 
 // ---------- 键盘 ----------
+const DIR_BY_KEY = { ArrowUp: "up", ArrowRight: "right", ArrowDown: "down", ArrowLeft: "left" };
+
 window.addEventListener("keydown", (e) => {
   if (!state.entries.length) return;
+
+  // ---- 编辑模式按键 ----
+  if (state.edit) {
+    // 撤销/重做
+    if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+      const k = e.key.toLowerCase();
+      if (k === "z" && !e.shiftKey) { e.preventDefault(); ED.undo(state.fileIdx, state.levelIdx); return; }
+      if (k === "y" || (k === "z" && e.shiftKey)) { e.preventDefault(); ED.redo(state.fileIdx, state.levelIdx); return; }
+    }
+    // TAB 吸管(取悬停格方块)
+    if (e.key === "Tab") {
+      e.preventDefault();
+      if (state.hover) {
+        const lv = currentLevel();
+        ED.eyedrop(lv.grid[state.hover.r * lv.w + state.hover.c]);
+      }
+      return;
+    }
+    // E/Q 变体
+    if (e.key === "e" || e.key === "E") { e.preventDefault(); ED.cycleVariant(1); return; }
+    if (e.key === "q" || e.key === "Q") { e.preventDefault(); ED.cycleVariant(-1); return; }
+    // B 切换橡皮
+    if (e.key === "b" || e.key === "B") {
+      e.preventDefault();
+      ED.setTool(ED.tool === "erase" ? "paint" : "erase");
+      return;
+    }
+    // Delete/Backspace 擦除悬停格
+    if (e.key === "Delete" || e.key === "Backspace") {
+      e.preventDefault();
+      if (state.hover) {
+        ED.beginStroke(state.fileIdx, state.levelIdx);
+        const msg = ED.paint(state.hover.c, state.hover.r, true, false, state.fileIdx, state.levelIdx);
+        ED.endStroke(state.fileIdx, state.levelIdx);
+        if (msg) ED.status(msg);
+        scheduleRender();
+      }
+      return;
+    }
+    // 方向键:当前方块有方向家族则切换方向;否则回落到切关
+    if (DIR_BY_KEY[e.key]) {
+      if (ED.setDir(DIR_BY_KEY[e.key])) { e.preventDefault(); return; }
+    }
+  }
+
+  // ---- 导航 ----
   if (e.key === "]" || e.key === "ArrowRight") {
     const n = usedLevels(currentEntry()).length;
     if (state.levelIdx < n - 1) loadLevel(state.fileIdx, state.levelIdx + 1);
@@ -366,6 +507,7 @@ function loadLevel(fi, li) {
   state.fileIdx = fi;
   state.levelIdx = li;
   state.hover = null;
+  state.stroke = null;
   tooltip.style.display = "none";
   markActive();
 
@@ -392,26 +534,36 @@ function loadLevel(fi, li) {
   }
 
   fitView();
+  updateUndoBtns();
 }
 
 // ---------- 数据装载 ----------
+let autoEditRequested = false;
+
 function setEntries(entries, folderName, demo) {
   state.entries = entries;
   state.folderName = folderName || "";
   state.demo = !!demo;
+  state.writable = entries.length > 0 && (demo || entries.every(e => e.handle));
   welcomeEl.hidden = entries.length > 0;
   infobar.hidden = true;
+  ED.clearUndo();
+  setEditMode(false);
 
   if (!entries.length) {
     statsEl.textContent = "";
     state.fileIdx = state.levelIdx = -1;
     folderStatus.textContent = "未找到地图文件";
+    btnEdit.hidden = true;
     return;
   }
 
   buildSidebar();
-  modeBadge.hidden = false;   // P1 全只读;P2 起按文件夹权限区分
+  modeBadge.hidden = false;
+  modeBadge.textContent = state.writable ? "✏️ 可编辑" : "🔒 只读";
+  btnEdit.hidden = !state.writable;
   loadLevel(0, 0);
+  if (autoEditRequested && state.writable) setEditMode(true);
 }
 
 async function connectDir(dir, folderName) {
@@ -470,6 +622,16 @@ btnReauth.addEventListener("click", async () => {
 
 btnDemo.addEventListener("click", loadDemo);
 
+btnEdit.addEventListener("click", () => setEditMode(!state.edit));
+
+// 未保存改动提示
+window.addEventListener("beforeunload", (e) => {
+  if (state.entries.some(en => en.model.dirty)) {
+    e.preventDefault();
+    e.returnValue = "";
+  }
+});
+
 // ---------- 拖放 ----------
 let dragDepth = 0;
 window.addEventListener("dragenter", (e) => {
@@ -494,7 +656,7 @@ window.addEventListener("drop", async (e) => {
     if (res.dir) {
       await connectDir(res.dir, res.dir.name);
     } else if (res.files && res.files.length) {
-      setEntries(res.files, "拖放的文件", true);
+      setEntries(res.files, "拖放的文件", false);   // 无句柄 → 只读
       folderStatus.textContent = `拖放的文件(${res.files.length} 个,只读)`;
     }
   } catch (err) {
@@ -507,8 +669,12 @@ window.addEventListener("resize", scheduleRender);
 
 // ---------- 启动 ----------
 (async () => {
-  // URL 参数 ?demo=1 → 自动加载演示快照(无头测试/离线预览)
+  // 调色板(常驻 DOM,编辑模式才显示)
+  ED.buildPalette(paletteEl);
+
+  // URL 参数 ?demo=1 → 自动加载演示快照(无头测试/离线预览);&edit=1 → 自动进编辑模式
   const params = new URLSearchParams(location.search);
+  autoEditRequested = params.get("edit") === "1";
   if (params.get("demo") === "1") { loadDemo(); return; }
 
   // 恢复上次记住的文件夹

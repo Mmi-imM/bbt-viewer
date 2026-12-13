@@ -16,6 +16,7 @@
       <span id="folder-status">未连接文件夹</span>
     </div>
     <span id="mode-badge" class="badge" hidden>只读</span>
+    <button id="btn-edit" hidden title="切换编辑模式(可写文件夹或演示快照可用)">✏️ 编辑</button>
   </header>
   <aside id="sidebar">
     <div id="sidebar-header">
@@ -24,8 +25,11 @@
     <div id="file-list">
       <div id="empty-state">
         <p>连接 Steam 存档文件夹后,这里会列出全部自制地图。</p>
-        <p class="sub">默认位置:<br><code>D:\Program Files (x86)\Steam\userdata\&lt;ID&gt;\238460\remote</code></p>
-        <p class="sub">也可以直接把文件夹拖进窗口。</p>
+        <p class="sub">找不到文件夹?在 Steam 中:<br>
+        库 → 右键 <b>BattleBlock Theater</b> → 管理 → <b>浏览本地文件</b>,<br>
+        存档在 <code>&lt;Steam 根目录&gt;\userdata\&lt;账户数字ID&gt;\238460\remote</code><br>
+        (Steam 根目录 = 含 Steam.exe 的文件夹;游戏与 Steam 不同盘时去 Steam 所在盘找)。</p>
+        <p class="sub">也可以直接把该文件夹拖进窗口。</p>
         <button id="btn-demo" class="link">加载演示快照(离线)</button>
       </div>
     </div>
@@ -36,9 +40,11 @@
   </aside>
   <main id="stage">
     <canvas id="view"></canvas>
+    <div id="palette" hidden></div>
     <div id="infobar" hidden></div>
     <div id="tooltip"></div>
     <div id="hint">滚轮缩放 · 拖拽平移 · [ / ] 切换关卡 · PageUp/PageDown 切换文件</div>
+    <div id="hint-edit" hidden>左键放置 · 右键擦除 · 方向键换方向 · E/Q 换变体 · TAB 吸管 · B 橡皮 · Ctrl+Z/Y 撤销重做 · 中键平移</div>
     <div id="welcome">
       <h2>连接存档文件夹</h2>
       <p>点击上方「选择存档文件夹」,或直接拖放 <code>remote</code> 文件夹到此处。</p>
@@ -52,8 +58,10 @@
 </div>
 <script src="blocknames.js"></script>
 <script src="js/assets.js"></script>
+<script src="js/blocks.js"></script>
 <script src="js/format.js"></script>
 <script src="js/store.js"></script>
+<script src="js/editor.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

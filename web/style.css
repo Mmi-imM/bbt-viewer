@@ -326,3 +326,142 @@ details.file-group > summary .count {
   color: #e07b5a;
   padding: 40px;
 }
+
+/* ---------- P2:编辑模式 ---------- */
+#btn-edit.active {
+  background: #3a3423;
+  border-color: #f0c33c;
+  color: #f0c33c;
+}
+
+#view.editing { cursor: crosshair; }
+
+#hint-edit {
+  position: absolute;
+  bottom: 10px;
+  right: 12px;
+  font-size: 11.5px;
+  color: #8a93a0;
+  background: rgba(20, 22, 26, 0.7);
+  padding: 4px 10px;
+  border-radius: 5px;
+  pointer-events: none;
+}
+
+#stage.editing #infobar { top: auto; bottom: 10px; left: 12px; }
+
+#palette {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 15;
+  background: rgba(24, 27, 32, 0.96);
+  border-bottom: 1px solid #2c313a;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+  user-select: none;
+}
+
+.pal-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px 2px;
+}
+
+.pal-tools button {
+  padding: 3px 10px;
+  font-size: 12px;
+  color: #dfe3e8;
+  background: #2a2f39;
+  border: 1px solid #3a4150;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.pal-tools button:hover:not(:disabled) { background: #343b48; }
+.pal-tools button.active { background: #3a3423; border-color: #f0c33c; color: #f0c33c; }
+.pal-tools button:disabled { opacity: 0.4; cursor: default; }
+
+.pal-sep { width: 1px; height: 18px; background: #3a4150; margin: 0 4px; }
+
+.pal-sel {
+  font-size: 12px;
+  color: #9fb0c3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pal-status {
+  margin-left: auto;
+  font-size: 12px;
+  color: #e07b5a;
+  white-space: nowrap;
+}
+
+.pal-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px 10px;
+  overflow-x: auto;
+}
+
+.pal-tab {
+  padding: 3px 10px;
+  font-size: 12px;
+  color: #aeb6c0;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.pal-tab:hover { color: #fff; background: #2a2f39; }
+.pal-tab.active { color: #f0c33c; border-color: #f0c33c; background: #2a2f39; }
+
+.pal-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px 10px 8px;
+  max-height: 148px;
+  overflow-y: auto;
+}
+
+.chip {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  padding: 2px;
+  background: #22262e;
+  border: 1px solid #3a4150;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.chip:hover { border-color: #f0c33c; }
+
+.chip.selected {
+  border-color: #f0c33c;
+  background: #3a3423;
+  box-shadow: 0 0 0 1px #f0c33c;
+}
+
+.chip img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+.chip-tag {
+  position: absolute;
+  right: 1px;
+  bottom: 0;
+  font-size: 9px;
+  color: #8a93a0;
+  pointer-events: none;
+}
