@@ -49,7 +49,6 @@ const btnPick = document.getElementById("btn-pick");
 const btnReauth = document.getElementById("btn-reauth");
 const btnDemo = document.getElementById("btn-demo");
 const btnEdit = document.getElementById("btn-edit");
-const btnAnim = document.getElementById("btn-anim");
 const btnSave = document.getElementById("btn-save");
 const paletteEl = document.getElementById("palette");
 const hintEl = document.getElementById("hint");
@@ -1360,23 +1359,7 @@ btnDemo.addEventListener("click", loadDemo);
 
 btnEdit.addEventListener("click", () => setEditMode(!state.edit));
 
-// ---------- P5 动画开关(顶栏,localStorage 持久化由 anim.js 负责) ----------
-function syncAnimBtn() {
-  if (!btnAnim) return;
-  const on = !!(ANIM && ANIM.enabled);
-  btnAnim.setAttribute("aria-pressed", String(on));
-  btnAnim.title = on
-    ? "动画开:动态方块播放游戏帧循环(点击关闭,回退静态贴图)"
-    : "动画关:静态贴图(点击开启游戏帧循环动画)";
-}
-if (btnAnim) btnAnim.addEventListener("click", () => {
-  if (!ANIM) return;
-  ANIM.setEnabled(!ANIM.enabled);
-  syncAnimBtn();
-  scheduleRender();
-  if (state.edit && !paletteEl.hidden) ED.refreshPalette();
-});
-syncAnimBtn();
+// P5.5 动画开关按钮已移除(用户要求);anim.js 仍按 localStorage 设置运行(默认开)
 
 // 未保存改动提示
 window.addEventListener("beforeunload", (e) => {
