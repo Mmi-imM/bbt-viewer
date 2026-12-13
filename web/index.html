@@ -20,6 +20,7 @@
     <button id="btn-save" hidden title="把改动写回文件(自动备份到 bbt-backups/)">💾 保存</button>
     <button id="btn-edit" hidden title="切换编辑模式(可写文件夹或演示快照可用)">✏️ 编辑</button>
     <button id="btn-help" title="功能清单与快捷键说明">❓ 说明</button>
+    <span id="ver-tag" title="当前前端版本(排缓存问题用)">p56</span>
   </header>
   <aside id="sidebar">
     <div id="sidebar-header">
@@ -111,7 +112,7 @@
             <li><b>编辑</b>:点「✏️ 编辑」进入——左键放置、右键擦除、B 切换橡皮、TAB 吸管吸取方块、T 进入框选模式(可复制/剪切/粘贴)。</li>
             <li><b>关卡属性</b>:可写文件夹中可修改关卡名称、游戏模式、限时。</li>
             <li><b>文件</b>:「＋ 新建文件」建地图文件,编辑模式可新建关卡;「💾 保存」写回文件并自动备份 .bak 到 bbt-backups/。</li>
-            <li><b>动画</b>:「🌀 动画」开关方块帧动画(设置会记住;关闭后全部静态贴图,适合大地图)。</li>
+            <li><b>动画</b>:动态方块自动播放游戏帧循环动画(偏好记在浏览器里;地址栏加 <code>?anim=0</code> 可强制全静态贴图,适合大地图)。</li>
             <li><b>特殊方块表现</b>:弹簧绘制时压在下方半格(与游戏一致);假砖/隐藏砖/草莓砖等每 2 秒闪烁;检查点在上格显示旗帜。</li>
           </ul>
           <h4>快捷键 — 导航(随时可用)</h4>
@@ -141,14 +142,14 @@
   </main>
 </div>
 <!-- 改动任一 web 脚本后,同步提升此版本号以防浏览器缓存旧文件 -->
-<script>window.BBT_VER = "p55";</script>
-<script src="blocknames.js?v=p55"></script>
-<script src="js/assets.js?v=p55"></script>
-<script src="js/blocks.js?v=p55"></script>
-<script src="js/anim.js?v=p55"></script>
-<script src="js/format.js?v=p55"></script>
-<script src="js/store.js?v=p55"></script>
-<script src="js/editor.js?v=p55"></script>
-<script src="app.js?v=p55"></script>
+<script>window.BBT_VER = "p56";</script>
+<script src="blocknames.js?v=p56"></script>
+<script src="js/assets.js?v=p56"></script>
+<script src="js/blocks.js?v=p56"></script>
+<script src="js/anim.js?v=p56"></script>
+<script src="js/format.js?v=p56"></script>
+<script src="js/store.js?v=p56"></script>
+<script src="js/editor.js?v=p56"></script>
+<script src="app.js?v=p56"></script>
 </body>
 </html>
