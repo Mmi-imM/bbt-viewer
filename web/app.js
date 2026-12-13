@@ -1257,11 +1257,12 @@ function buildMapCache(lv, rect) {
   }
 
   // 4) 方块
-  // 4a) 主题立方体先统一铺一层(先画影子/主体);按行从右往左,左边的侧面盖住右邻
-  for (let r = r0; r <= r1; r++) {
+  // 4a) 主题立方体:叠压规则 = 上方的压住下方、右边的压住左边
+  //     → 从下往上、从左往右画(后画的在上面)
+  for (let r = r1; r >= r0; r--) {
     const rowOff = r * lv.w;
     const sy = (r * CELL_H - y) * scale + pad;
-    for (let c = c1; c >= c0; c--) {
+    for (let c = c0; c <= c1; c++) {
       const id = lv.grid[rowOff + c];
       if (!id) continue;
       const sx = (c * CELL_W - x) * scale;

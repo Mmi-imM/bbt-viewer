@@ -303,6 +303,7 @@ window.BBTI18N = (() => {
             <li><b>主题渲染</b>:方块样式、方块配色、天空与背景都按关卡文件里的参数绘制(使用游戏 <code>Cube.baf</code> 色板与 <code>skyColours</code>)。注意:游戏编辑器的「试玩」会沿用编辑器当前主题,<b>不读取文件里保存的主题</b>;想看真实主题请重启游戏后从「我的播放列表」进入,或直接以本页为准。</li>
             <li><b>主题设置</b>:编辑模式下点右下「🎨 主题」可改方块样式、Block 1/2 配色、天空、背景与特殊背景,改动立即预览,点「💾 保存」写回关卡文件。</li>
             <li><b>统计</b>:点「📊 统计」浮出当前关卡每种方块的使用次数,面板不挡编辑。</li>
+            <li><b>改完进游戏看不到?</b>BattleBlock Theater <b>只在启动时读取存档</b>,运行中还会把内存里的旧数据写回文件。请<b>先完全退出游戏 → 在网页里改并保存 → 再启动游戏</b>。</li>
           </ul>
           <h4>快捷键 — 导航(随时可用)</h4>
           <table class="help-keys">
@@ -367,6 +368,7 @@ window.BBTI18N = (() => {
             <li><b>Theme rendering</b>: block style, block colours, sky and background all come from the level file (using the game's <code>Cube.baf</code> palette and <code>skyColours</code>). Note: the in-game editor's "playtest" keeps the editor's current theme and <b>does not read the theme stored in the file</b>; to see the real theme restart the game and open the level from "My Playlists", or trust this page.</li>
             <li><b>Theme settings</b>: in edit mode click "🎨 Theme" (bottom right) to change block style, Block 1/2 colours, sky, background and special background. Changes preview instantly; click "💾 Save" to write them into the level file.</li>
             <li><b>Statistics</b>: click "📊 Stats" to float a per-block usage count for the current level; the panel never blocks editing.</li>
+            <li><b>Changes not showing in game?</b> BattleBlock Theater <b>reads the save only on launch</b> and writes its in-memory copy back while running. So <b>quit the game completely → edit and save here → launch the game again</b>.</li>
           </ul>
           <h4>Shortcuts — navigation (always available)</h4>
           <table class="help-keys">

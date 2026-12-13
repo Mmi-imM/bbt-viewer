@@ -57,6 +57,8 @@ BattleBlock Theater 自制地图(Steam 存档文件夹内的无扩展名地图�
 
 ## 注意事项
 
+- **改完进游戏看不到?** BattleBlock Theater 只在**启动时**读取存档,运行中还会把内存里的旧数据写回文件。
+  正确顺序:先完全退出游戏 → 在网页里改并保存 → 再启动游戏。
 - **Steam 云同步**:编辑期间建议暂停云同步(Steam → 游戏属性 → 更新),
   避免云端旧文件覆盖本地;冲突时以本地为准,或用 `bbt-backups\` 里的备份恢复。
 - **写回需要 Chromium 系浏览器**(Chrome / Edge,File System Access API);
