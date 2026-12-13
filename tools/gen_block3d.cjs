@@ -64,15 +64,10 @@ const MAP = [
 ];
 
 // 需要合成的方块:按"初始状态"合成各图层。[[id, [[baf, frame], ...], 不透明]]
-const COMPOSITES = [
-  // 风扇:方块体 + 风扇白面 + 风罩(初始帧合成)
-  ...Array.from({ length: 8 }, (_, i) => [39 + i, [["FanBlock.baf", 13], ["FanBlock.baf", 2], ["FanBlock.baf", 3]], true]),
-  // 可移动方块 1/2:白方块体 + 白面板 + 蓝窗(初始帧)
-  [9, [["Cube.baf", 0], ["MoveableCube.baf", 2], ["MoveableCube.baf", 3]], true],
-  [10, [["Cube.baf", 0], ["MoveableCube.baf", 2], ["MoveableCube.baf", 3]], true],
-  // 传送门 8 个方向件:底座 + 初始光圈(青色)
-  ...[63, 64, 65, 66, 67, 68, 69, 70].map((id) => [id, [["TeleportBlock.baf", 0], ["TeleportBlock.baf", 1]], true]),
-];
+// 需要合成的方块:按"初始状态"合成各图层。[[id, [[baf, frame], ...], 不透明]]
+// 目前留空:风扇/可移动块/传送门的合成效果不理想,先回到原来的平面图标;
+// 以后要重做时在这里加条目即可(id 会出现在 block3d.js 里并走立方体拼接)。
+const COMPOSITES = [];
 
 const bafCache = new Map();
 function frameBuf(baf, idx) {
