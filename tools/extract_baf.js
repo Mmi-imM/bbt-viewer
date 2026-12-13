@@ -212,16 +212,35 @@ function cmdExtract() {
     const { header, ddsBuffers } = readBaf(fs.readFileSync(path.join(GAME_DIR, baf)));
     const fc = header.frameCount;
     // 整段 128x128→(旋转)→50x40 出横条(所有帧,渲染端按 start/frameCount 取段)
-    const sheet = new Uint8Array(SPRITE_W * SPRITE_H * 4 * fc);
+    // 行主序:整图宽 SPRITE_W*fc,帧 fi 占第 fi*SPRITE_W..fi*SPRITE_W+SPRITE_W-1 列;
+    // 逐行写入,使 encodePng(50*fc, 40) 后渲染端 drawImage(img, fi*50, 0, …) 取帧正确。
+    // (此前按帧主序整帧堆叠,与行主序读取错位 → 横竖黑线)
+    const sheet = new Uint8Array(SPRITE_W * fc * SPRITE_H * 4);
+    const smalls = [];
     for (let fi = 0; fi < fc; fi++) {
       const dec = decodeDds(ddsBuffers[fi]);
       const src = rot ? rotate90(dec.rgba, dec.width, dec.height, rot / 90) : dec.rgba;
       const small = downscale(src, dec.width, dec.height, SPRITE_W, SPRITE_H);
-      sheet.set(small, fi * SPRITE_W * SPRITE_H * 4);
+      smalls.push(small);
+      for (let y = 0; y < SPRITE_H; y++)
+        sheet.set(small.subarray(y * SPRITE_W * 4, (y + 1) * SPRITE_W * 4),
+          (y * SPRITE_W * fc + fi * SPRITE_W) * 4);
     }
     const sheetName = baf.replace(/\.baf$/, "") + (rot ? "_r" + rot : "") + ".png";
-    fs.writeFileSync(path.join(ANIM_DIR, sheetName),
-      encodePng(sheet, SPRITE_W * fc, SPRITE_H));
+    const sheetPng = encodePng(sheet, SPRITE_W * fc, SPRITE_H);
+    fs.writeFileSync(path.join(ANIM_DIR, sheetName), sheetPng);
+    // 自检:编码→解码往返后,第 fi 帧的列区应与独立缩小的第 fi 帧逐像素一致
+    // (抓帧主序/行主序错位这类布局 bug;原尺寸自检抓不到)
+    const rt = decodePng(sheetPng);
+    for (let fi = 0; fi < fc; fi++) {
+      const small = smalls[fi];
+      for (let y = 0; y < SPRITE_H; y++) for (let x = 0; x < SPRITE_W; x++) {
+        const d = (y * rt.width + fi * SPRITE_W + x) * 4, s = (y * SPRITE_W + x) * 4;
+        if (rt.rgba[d] !== small[s] || rt.rgba[d + 1] !== small[s + 1] ||
+            rt.rgba[d + 2] !== small[s + 2] || rt.rgba[d + 3] !== small[s + 3])
+          throw new Error(sheetName + " 布局错位:帧" + fi + " 行" + y + " 列" + x);
+      }
+    }
     for (const e of list) {
       const start = e.start || 0, count = e.count || fc;
       if (start + count > fc) throw new Error(key + " 条目越界:start=" + start + " count=" + count + " fc=" + fc);
