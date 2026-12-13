@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
 <title>BBT 自制地图查看器</title>
-<link rel="stylesheet" href="style.css?v=p61">
+<link rel="stylesheet" href="style.css?v=p62">
 </head>
 <body>
 <div id="app">
@@ -20,7 +20,7 @@
     <button id="btn-save" hidden title="把改动写回文件(自动备份到 bbt-backups/)">💾 保存</button>
     <button id="btn-edit" hidden title="切换编辑模式(可写文件夹或演示快照可用)">✏️ 编辑</button>
     <button id="btn-help" title="功能清单与快捷键说明">❓ 说明</button>
-    <span id="ver-tag" title="当前前端版本(排缓存问题用)">p61</span>
+    <span id="ver-tag" title="当前前端版本(排缓存问题用)">p62</span>
   </header>
   <aside id="sidebar">
     <div id="sidebar-header">
@@ -30,11 +30,10 @@
     <div id="file-list">
       <div id="empty-state">
         <p>连接 Steam 存档文件夹后,这里会列出全部自制地图。</p>
-        <p class="sub">找不到文件夹?在 Steam 中:<br>
-        库 → 右键 <b>BattleBlock Theater</b> → 管理 → <b>浏览本地文件</b>,<br>
-        存档在 <code>&lt;Steam 根目录&gt;\userdata\&lt;账户数字ID&gt;\238460\remote</code><br>
-        (Steam 根目录 = 含 Steam.exe 的文件夹;游戏与 Steam 不同盘时去 Steam 所在盘找)。</p>
-        <p class="sub">也可以直接把该文件夹拖进窗口。</p>
+        <p class="sub">存档位置(<b>不是</b>游戏安装目录):<br><code>&lt;Steam 目录&gt;\userdata\&lt;ID&gt;\238460\remote</code></p>
+        <p class="sub">「Steam 目录」= 含 <b>Steam.exe</b> 的文件夹,<br>常见为 <code>C:\Program Files (x86)\Steam</code>。</p>
+        <p class="sub">提示「包含系统文件」或想换方式打开, <button id="btn-folder-help" class="link">点这里</button></p>
+        <p class="sub">也可以直接把 <code>remote</code> 文件夹拖进窗口。</p>
         <button id="btn-demo" class="link">加载演示快照(离线)</button>
       </div>
     </div>
@@ -124,6 +123,8 @@
     <div id="welcome">
       <h2>连接存档文件夹</h2>
       <p>点击上方「选择存档文件夹」,或直接拖放 <code>remote</code> 文件夹到此处。</p>
+      <p class="sub">存档在 <code>&lt;Steam 安装目录&gt;\userdata\&lt;账户数字ID&gt;\238460\remote</code>,
+        选这个 <code>remote</code> 文件夹即可(不是游戏安装目录)。</p>
       <p class="sub">本工具为纯静态网页,文件不会上传到任何服务器。</p>
     </div>
     <div id="drop-overlay" hidden>
@@ -169,21 +170,36 @@
             <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd></td><td>撤销 / 重做</td></tr>
           </table>
           <p class="help-sub">选择模式下:左键拖拽框选,Ctrl+点击 加选/反选。</p>
+          <h4 id="help-folder">找不到存档文件夹 / 提示「包含系统文件」</h4>
+          <ul>
+            <li>自制地图在 <code>&lt;Steam 安装目录&gt;\userdata\&lt;账户数字ID&gt;\238460\remote</code>。
+              <b>不是</b>游戏库里的 <code>steamapps\common\BattleBlock Theater</code>。</li>
+            <li>「Steam 安装目录」= 含 <code>Steam.exe</code> 的文件夹,一般在
+              <code>C:\Program Files (x86)\Steam</code> 或 <code>D:\Steam</code>。
+              不确定在哪?Steam 运行时在任务管理器里找到 Steam 进程 → 右键「打开文件所在位置」。</li>
+            <li><b>Chrome/Edge 会拒绝</b> <code>C:\</code>、<code>C:\Windows</code>、
+              <code>C:\Program Files*</code>、<code>AppData</code> 这些位置(安全限制,任何网页都一样)。
+              这时请<b>直接选择很深的 <code>remote</code> 文件夹本身</b>,不要先点上一级;
+              Chrome 只拦截<b>被选中的文件夹</b>及更上层,<code>remote</code> 本身不会被拦。</li>
+            <li>还是不行就两个替代办法:① 把 <code>remote</code> 文件夹<b>拖进本页面</b>(拖放不受该限制);
+              ② 把 <code>remote</code> 复制到「文档」等普通位置,改完再复制回去。</li>
+            <li>只读查看不需要权限;要保存才需要「允许编辑」。</li>
+          </ul>
         </div>
       </div>
     </div>
   </main>
 </div>
 <!-- 改动任一 web 脚本后,同步提升此版本号以防浏览器缓存旧文件 -->
-<script>window.BBT_VER = "p61";</script>
-<script src="blocknames.js?v=p61"></script>
-<script src="js/assets.js?v=p61"></script>
-<script src="js/blocks.js?v=p61"></script>
-<script src="js/anim.js?v=p61"></script>
-<script src="js/format.js?v=p61"></script>
-<script src="js/store.js?v=p61"></script>
-<script src="js/editor.js?v=p61"></script>
-<script src="app.js?v=p61"></script>
+<script>window.BBT_VER = "p62";</script>
+<script src="blocknames.js?v=p62"></script>
+<script src="js/assets.js?v=p62"></script>
+<script src="js/blocks.js?v=p62"></script>
+<script src="js/anim.js?v=p62"></script>
+<script src="js/format.js?v=p62"></script>
+<script src="js/store.js?v=p62"></script>
+<script src="js/editor.js?v=p62"></script>
+<script src="app.js?v=p62"></script>
 </body>
 </html>
 

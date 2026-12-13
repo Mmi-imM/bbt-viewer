@@ -127,19 +127,27 @@ window.BBTStore = (() => {
     const items = dataTransfer.items;
     if (items && items.length && typeof items[0].getAsFileSystemHandle === "function") {
       const results = [];
-      let dir = null;
+      let dir = null, firstErr = null;
       for (let i = 0; i < items.length; i++) {
-        const h = await items[i].getAsFileSystemHandle();
+        let h = null;
+        try {
+          h = await items[i].getAsFileSystemHandle();
+        } catch (err) {
+          // 被浏览器判定为系统文件夹时会抛 SecurityError(仍有可能读到只读文件列表)
+          if (!firstErr) firstErr = err;
+          continue;
+        }
         if (!h) continue;
         if (h.kind === "directory") {
           dir = h;
           await idbSet("folderHandle", h);
         } else {
-          results.push(await readSingleFileHandle(h));
+          try { results.push(await readSingleFileHandle(h)); } catch { /* skip */ }
         }
       }
       if (dir) return { dir };
       if (results.length) return { dir: null, files: results.filter(Boolean) };
+      if (firstErr) return { dir: null, files: [], error: firstErr };
     }
     // 降级:webkitGetAsEntry
     const entry = items && items[0] && items[0].webkitGetAsEntry

@@ -15,8 +15,12 @@ BattleBlock Theater 自制地图(Steam 存档文件夹内的无扩展名地图�
      然后浏览器访问 `http://127.0.0.1:8765/index.html`;
    - 或把 `web/` 目录部署到任意静态托管(GitHub Pages / Netlify 等)。
 2. 点击顶栏「📁 选择存档文件夹」,选择 BattleBlock Theater 的 Steam 存档文件夹:
-   **Steam 库 → 右键《BattleBlock Theater》→ 管理 → 浏览本地文件**,
-   存档一般在其中的 `userdata\<你的ID>\238460\remote\` 子目录(与 `BattleBlockTheaterSave` 等文件同级)。
+   存档在 **`<Steam 安装目录>\userdata\<账户数字ID>\238460\remote\`**
+   (Steam 安装目录 = 含 `Steam.exe` 的文件夹,常见为 `C:\Program Files (x86)\Steam` 或 `D:\Steam`;
+   **不是**游戏库里的 `steamapps\common\BattleBlock Theater`)。
+   Chrome/Edge 会拒绝选择 `C:\`、`C:\Windows`、`C:\Program Files*`、`AppData` 等位置(提示「包含系统文件」),
+   这时**直接选中 `remote` 文件夹本身**(不要先点上一级),或把 `remote` 拖进页面(拖放不受该限制),
+   或把 `remote` 复制到「文档」等普通位置、改完再复制回去。
 3. 授权后可直接浏览;点「✏️ 编辑」进入编辑模式;改完点「💾 保存」写回原文件。
 
 ### 离线演示

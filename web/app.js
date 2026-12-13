@@ -138,10 +138,22 @@ tpClose.addEventListener("click", () => { themeOpen = false; tpEl.hidden = true;
 // ---------- P5.4:说明窗 ----------
 const btnHelp = document.getElementById("btn-help");
 const helpModal = document.getElementById("help-modal");
+const HELP_SEEN_KEY = "bbt.helpSeen";
+function openHelp(anchorId) {
+  helpModal.hidden = false;
+  const box = helpModal.querySelector(".help-body");
+  if (box) box.scrollTop = 0;
+  if (anchorId) {
+    const el = document.getElementById(anchorId);
+    if (el && box) box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top - 8;
+  }
+}
 const hideHelp = () => { helpModal.hidden = true; };
-btnHelp.addEventListener("click", () => { helpModal.hidden = false; });
+btnHelp.addEventListener("click", () => openHelp());
 document.getElementById("help-close").addEventListener("click", hideHelp);
 helpModal.addEventListener("mousedown", (e) => { if (e.target === helpModal) hideHelp(); });
+const btnFolderHelp = document.getElementById("btn-folder-help");
+if (btnFolderHelp) btnFolderHelp.addEventListener("click", () => openHelp("help-folder"));
 
 // 模式下拉(0-8)
 (ASSETS.gameModes || []).forEach((m, i) => {
@@ -289,12 +301,66 @@ function themeColourFor(id, lv) {
   return colours[idx] || "#ffffff";
 }
 
+// 立方体贴图四周有透明留白(草地毛边/描边),直接 128→格子会露出背景形成缝隙。
+// 量出每边"不透明主体"的起点,把主体撑满格子,毛边自然叠到相邻格子上(与游戏内一致)。
+const cubeMarginCache = new Map();   // style -> {l,r,t,b}(0..1)
+function cubeMargins(style) {
+  style = (style >= 0 && style < CUBE_STYLE_COUNT) ? style : 0;
+  if (cubeMarginCache.has(style)) return cubeMarginCache.get(style);
+  const s = getCubeStyle(style);
+  if (!s || s.state !== "ok") return null;
+  const w = s.img.naturalWidth, h = s.img.naturalHeight;
+  if (!w || !h) return null;
+  const cv = document.createElement("canvas");
+  cv.width = w; cv.height = h;
+  const c = cv.getContext("2d", { willReadFrequently: true });
+  c.drawImage(s.img, 0, 0);
+  const d = c.getImageData(0, 0, w, h).data;
+  const A = (x, y) => d[(y * w + x) * 4 + 3];
+  // 从边缘往里找连续 6 像素不透明的起点(取中线采样,足够代表主体范围)
+  const findRun = (vals) => {
+    for (let i = 0; i + 6 <= vals.length; i++) {
+      let ok = true;
+      for (let k = 0; k < 6; k++) if (vals[i + k] < 200) { ok = false; break; }
+      if (ok) return i;
+    }
+    return 0;
+  };
+  const cx = w >> 1, cy = h >> 1;
+  const row = [], rowR = [], col = [], colR = [];
+  for (let x = 0; x < w; x++) { row.push(A(x, cy)); rowR.push(A(w - 1 - x, cy)); }
+  for (let y = 0; y < h; y++) { col.push(A(cx, y)); colR.push(A(cx, h - 1 - y)); }
+  const lim = 0.16;   // 留白超过 16% 的样式按 16% 处理,避免过度放大
+  const m = {
+    l: Math.min(lim, findRun(row) / w),
+    r: Math.min(lim, findRun(rowR) / w),
+    t: Math.min(lim, findRun(col) / h),
+    b: Math.min(lim, findRun(colR) / h),
+  };
+  cubeMarginCache.set(style, m);
+  return m;
+}
+
 // 画一个主题方块(含内容物叠加)。返回 true 表示已画。
 function drawThemeCube(c2, id, lv, sx, sy, cw, chh) {
   if (!lv || !THEME_IDS.has(id)) return false;
   const cv = tintedCube(lv.params[1], themeColourFor(id, lv));
   if (!cv) return false;
-  c2.drawImage(cv, sx, sy, cw, chh);
+  // 按不透明主体撑满格子,让相邻方块接缝闭合;四周毛边溢出到邻居(绘制顺序取后者在上)
+  const mg = cubeMargins(lv.params[1]);
+  let dx = sx, dy = sy, dw = cw, dh = chh;
+  if (mg) {
+    const kw = 1 - mg.l - mg.r, kh = 1 - mg.t - mg.b;
+    if (kw > 0.6 && kh > 0.6) {
+      dw = cw / kw; dh = chh / kh;
+      dx = sx - mg.l * dw; dy = sy - mg.t * dh;
+      // 圆角处仍有 1~2px 透出背景,再整体外扩一点让描边互相压住
+      const ex = 0.03;
+      dx -= cw * ex / 2; dy -= chh * ex / 2;
+      dw *= 1 + ex; dh *= 1 + ex;
+    }
+  }
+  c2.drawImage(cv, dx, dy, dw, dh);
   const content = THEME_CONTENT[id];
   if (content) {
     // 内容物贴图和方块同为 50x40 整格精灵,按整格铺满即可复现游戏里的比例
@@ -1533,7 +1599,19 @@ btnPick.addEventListener("click", async () => {
     await connectDir(dir, dir.name);
   } catch (err) {
     if (err && err.name === "AbortError") return;   // 用户取消
-    showError("打开文件夹失败:" + (err && err.message ? err.message : err));
+    const msg = err && err.message ? err.message : String(err);
+    // Chrome/Edge 对 C:\、C:\Windows、Program Files、AppData 等位置直接拒绝
+    if ((err && err.name === "SecurityError") || /system files|contains system|系统/i.test(msg)) {
+      showError(
+        "浏览器不允许访问这个位置(它被视为系统文件夹)。请这样做:\n" +
+        "1) 别选 remote 的上一级,直接选中 remote 文件夹本身;\n" +
+        "2) 或把 remote 文件夹拖进本页面(拖放不受此限制);\n" +
+        "3) 或把 remote 复制到「文档」等普通位置,改完再复制回去。\n" +
+        "详见右上角「❓ 说明」→ 找不到存档文件夹。"
+      );
+      return;
+    }
+    showError("打开文件夹失败:" + msg);
   }
 });
 
@@ -1583,6 +1661,12 @@ window.addEventListener("drop", async (e) => {
     } else if (res.files && res.files.length) {
       setEntries(res.files, "拖放的文件", false);   // 无句柄 → 只读
       folderStatus.textContent = `拖放的文件(${res.files.length} 个,只读)`;
+    } else if (res.error) {
+      showError(
+        "这个文件夹被浏览器拦下了(它位于系统目录,如 Program Files / AppData)。\n" +
+        "请把 remote 复制到「文档」等普通位置再拖入,或先复制出来改完再复制回去。\n" +
+        "详见右上角「❓ 说明」→ 找不到存档文件夹。"
+      );
     }
   } catch (err) {
     showError("拖放处理失败:" + (err && err.message ? err.message : err));
@@ -1608,6 +1692,14 @@ window.addEventListener("resize", scheduleRender);
     }
     return;
   }
+
+  // 首次访问:自动打开一次说明(记在 localStorage,之后只在点 ❓ 时打开)
+  try {
+    if (!localStorage.getItem(HELP_SEEN_KEY)) {
+      openHelp();
+      localStorage.setItem(HELP_SEEN_KEY, "1");
+    }
+  } catch { /* 隐私模式/禁用存储时忽略 */ }
 
   // 恢复上次记住的文件夹
   if (window.BBTStore.hasFSAccess()) {
