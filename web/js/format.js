@@ -240,6 +240,16 @@
   }
 
   // ---------- 新建文件 ----------
+  /*
+   * 在网格最外层放一圈方块(游戏要求:无方块封边的空地图不会出现在关卡列表)。
+   * borderId:方块 ID,默认 7(Block 1,基础方块);border=false 可关闭。
+   */
+  function fillBorder(grid, w, h, borderId) {
+    const B = borderId == null ? 7 : (borderId & 0xff);
+    for (let x = 0; x < w; x++) { grid[x] = B; grid[(h - 1) * w + x] = B; }
+    for (let y = 0; y < h; y++) { grid[y * w] = B; grid[y * w + w - 1] = B; }
+  }
+
   // templateBytes: 模板文件(取其头部未知字段);缺省用内置模板
   function createNewFile(opts) {
     const o = opts || {};
@@ -268,6 +278,7 @@
     model.names[1] = "1";
     model.levels[0].w = w; model.levels[0].h = h;
     model.levels[0].params[PARAM_FIELDS.findIndex(f => f.name === "timeLimit")] = 60;
+    if (o.border !== false) fillBorder(model.levels[0].grid, w, h, o.borderId);
     return toFileBytes(model);
   }
 
@@ -289,6 +300,7 @@
     slot.tail = new Uint8Array(0);
     slot.params = new Array(13).fill(0);
     slot.params[11] = 60;                       // timeLimit 默认 60(存档最常见)
+    if (o.border !== false) fillBorder(slot.grid, w, h, o.borderId);
     if (o.name != null) model.names[slot.index + 1] = String(o.name).slice(0, NAME_MAX_CHARS);
     return slot;
   }
@@ -335,7 +347,7 @@
 
   return {
     parse, serialize, toFileBytes, createNewFile, validateLevel,
-    addLevel, removeLevel, getLevelName, setLevelName, slotRole,
+    addLevel, removeLevel, getLevelName, setLevelName, slotRole, fillBorder,
     encodeHexText, hexToBytes, looksHexText, readNameAt, writeNameAt,
     HEADER_LEN, SLOT, SLOT_COUNT, NAME_SLOT_SIZE, NAME_MAX_CHARS,
     CONTENT_SIZE, FILE_SIZE, MIN_W, MAX_W, MIN_H, MAX_H, MAGIC, PARAM_FIELDS,

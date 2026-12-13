@@ -20,6 +20,17 @@ function check(name, cond) {
 function readDemo(name) {
   return F.parse(fs.readFileSync(path.join(ROOT, "web", "demo", name)));
 }
+// 边框测试辅助
+function isBorderCell(i, w, h) {
+  const x = i % w, y = (i - x) / w;
+  return x === 0 || y === 0 || x === w - 1 || y === h - 1;
+}
+function borderOk(grid, w, h, id) {
+  for (let i = 0; i < grid.length; i++) {
+    if (isBorderCell(i, w, h) ? grid[i] !== id : grid[i] !== 0) return false;
+  }
+  return true;
+}
 
 // ---------- 新建文件 ----------
 {
@@ -33,6 +44,17 @@ function readDemo(name) {
   const lv = m.levels.find(l => l.used);
   check("新关默认 15x10", lv.w === 15 && lv.h === 10);
   check("数量字节 = 1", m.raw[3] === 1);
+  // 默认自动填充最外层一圈方块(游戏要求)
+  {
+    const w = lv.w, h = lv.h, g = lv.grid;
+    let borderOk = true;
+    for (let x = 0; x < w; x++) if (g[x] !== 7 || g[(h - 1) * w + x] !== 7) borderOk = false;
+    for (let y = 0; y < h; y++) if (g[y * w] !== 7 || g[y * w + w - 1] !== 7) borderOk = false;
+    check("新关最外层一圈默认为方块 7", borderOk);
+    let innerEmpty = true;
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) if (g[y * w + x] !== 0) innerEmpty = false;
+    check("新关内部保持全零", innerEmpty);
+  }
   // 序列化往返一致
   const out = F.toFileBytes(m);
   const m2 = F.parse(out);
@@ -50,14 +72,23 @@ function readDemo(name) {
   const slot = F.addLevel(m, { w: 20, h: 15, name: "NewLv" });
   check("addLevel 返回槽位", !!slot && slot.used === true);
   check("新关尺寸 20x15", slot.w === 20 && slot.h === 15);
-  check("新关网格全零", slot.grid.length === 300 && slot.grid.every(b => b === 0));
+  check("新关默认带边框(外圈=7,内部全零)",
+    slot.grid.length === 300 && borderOk(slot.grid, slot.w, slot.h, 7));
+  // border:false 关闭边框
+  const slotNb = F.addLevel(m, { w: 15, h: 10, border: false });
+  check("border:false 网格全零", slotNb.grid.every(b => b === 0));
+  // borderId 自定义边框方块
+  const slotCb = F.addLevel(m, { w: 15, h: 10, borderId: 8 });
+  check("borderId 自定义边框", borderOk(slotCb.grid, 15, 10, 8) && slotCb.grid.every((b, i) =>
+    isBorderCell(i, 15, 10) ? b === 8 : b === 0));
   check("timeLimit 默认 60", slot.params[11] === 60);
   check("新关名称写入名字槽", F.getLevelName(m, slot) === "NewLv");
-  check("关卡数 +1", m.levels.filter(l => l.used).length === n0 + 1);
+  const n1 = m.levels.filter(l => l.used).length;
+  check("关卡数 +3(含边框测试新增 2 关)", n1 === n0 + 3);
   // 序列化:数量字节与网格落盘正确
   const raw = F.serialize(m);
-  check("序列化数量字节 = n0+1", raw[3] === n0 + 1);
-  check("序列化后重解析关卡数一致", F.parse(raw).levels.filter(l => l.used).length === n0 + 1);
+  check("序列化数量字节 = n1", raw[3] === n1);
+  check("序列化后重解析关卡数一致", F.parse(raw).levels.filter(l => l.used).length === n1);
   const re = F.parse(raw);
   const rl = re.levels.find(l => l.index === slot.index);
   check("重解析新关尺寸正确", rl.w === 20 && rl.h === 15);
