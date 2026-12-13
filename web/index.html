@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
 <title>BBT 自制地图查看器</title>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=p59">
 </head>
 <body>
 <div id="app">
@@ -19,8 +19,9 @@
     <span id="mode-badge" class="badge" hidden>只读</span>
     <button id="btn-save" hidden title="把改动写回文件(自动备份到 bbt-backups/)">💾 保存</button>
     <button id="btn-edit" hidden title="切换编辑模式(可写文件夹或演示快照可用)">✏️ 编辑</button>
+    <button id="btn-stage" class="on" title="显示/隐藏剧场舞台边框(幕布/柱子/观众/脚灯)">🎭 舞台</button>
     <button id="btn-help" title="功能清单与快捷键说明">❓ 说明</button>
-    <span id="ver-tag" title="当前前端版本(排缓存问题用)">p58</span>
+    <span id="ver-tag" title="当前前端版本(排缓存问题用)">p59</span>
   </header>
   <aside id="sidebar">
     <div id="sidebar-header">
@@ -51,7 +52,38 @@
       <label>名称 <input id="lp-name" maxlength="15" placeholder="(未命名)"></label>
       <label>模式 <select id="lp-mode"></select></label>
       <label>限时 <input id="lp-time" type="number" min="0" max="255" step="1"> 秒</label>
+      <button id="lp-theme" title="编辑方块样式/配色/天空/背景">🎨 主题</button>
       <span id="lp-role" class="badge"></span>
+    </div>
+    <div id="theme-props" hidden>
+      <div class="tp-head">
+        <span>🎨 关卡主题</span>
+        <button id="tp-close" title="收起(不保存时只是预览)">×</button>
+      </div>
+      <div class="tp-grid">
+        <label>方块样式
+          <select id="tp-style"></select>
+        </label>
+        <label>天空
+          <select id="tp-sky"></select>
+          <i class="tp-chip" id="tp-chip-sky"></i>
+        </label>
+        <label>Block 1 配色
+          <select id="tp-col1"></select>
+          <i class="tp-chip" id="tp-chip-col1"></i>
+        </label>
+        <label>Block 2 配色
+          <select id="tp-col2"></select>
+          <i class="tp-chip" id="tp-chip-col2"></i>
+        </label>
+        <label>背景
+          <select id="tp-bg"></select>
+        </label>
+        <label>特殊背景
+          <select id="tp-sbg"></select>
+        </label>
+      </div>
+      <div class="tp-note">改动立即预览,点「💾 保存」写回文件</div>
     </div>
     <div id="tooltip"></div>
     <div id="hint">滚轮缩放 · 拖拽平移 · [ / ] 切换关卡 · PageUp/PageDown 切换文件</div>
@@ -115,6 +147,8 @@
             <li><b>动画</b>:动态方块自动播放游戏帧循环动画(偏好记在浏览器里;地址栏加 <code>?anim=0</code> 可强制全静态贴图,适合大地图)。</li>
             <li><b>特殊方块表现</b>:弹簧绘制时压在下方半格(与游戏一致);假砖/隐藏砖/草莓砖等每 2 秒闪烁;检查点在上格显示旗帜。</li>
             <li><b>主题渲染</b>:方块样式、方块配色、天空与背景都按关卡文件里的参数绘制(使用游戏 <code>Cube.baf</code> 色板与 <code>skyColours</code>)。注意:游戏编辑器的「试玩」会沿用编辑器当前主题,<b>不读取文件里保存的主题</b>;想看真实主题请重启游戏后从「我的播放列表」进入,或直接以本页为准。</li>
+            <li><b>主题设置</b>:编辑模式下点右下「🎨 主题」可改方块样式、Block 1/2 配色、天空、背景与特殊背景,改动立即预览,点「💾 保存」写回关卡文件。</li>
+            <li><b>舞台边框</b>:右上「🎭 舞台」开关剧场舞台(顶部垂花幕布、两侧石柱红幕、台前脚灯与黑猫观众)。偏好记在浏览器里,地址栏加 <code>?stage=0</code> 或 <code>?stage=1</code> 可强制关闭/开启。</li>
           </ul>
           <h4>快捷键 — 导航(随时可用)</h4>
           <table class="help-keys">
@@ -143,15 +177,15 @@
   </main>
 </div>
 <!-- 改动任一 web 脚本后,同步提升此版本号以防浏览器缓存旧文件 -->
-<script>window.BBT_VER = "p58";</script>
-<script src="blocknames.js?v=p58"></script>
-<script src="js/assets.js?v=p58"></script>
-<script src="js/blocks.js?v=p58"></script>
-<script src="js/anim.js?v=p58"></script>
-<script src="js/format.js?v=p58"></script>
-<script src="js/store.js?v=p58"></script>
-<script src="js/editor.js?v=p58"></script>
-<script src="app.js?v=p58"></script>
+<script>window.BBT_VER = "p59";</script>
+<script src="blocknames.js?v=p59"></script>
+<script src="js/assets.js?v=p59"></script>
+<script src="js/blocks.js?v=p59"></script>
+<script src="js/anim.js?v=p59"></script>
+<script src="js/format.js?v=p59"></script>
+<script src="js/store.js?v=p59"></script>
+<script src="js/editor.js?v=p59"></script>
+<script src="app.js?v=p59"></script>
 </body>
 </html>
 
