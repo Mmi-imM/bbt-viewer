@@ -1,38 +1,64 @@
-# bbt-viewer
+# BBT 自制地图查看器 / 编辑器
 
-BattleBlock Theater 自定义关卡查看器 + 浏览器内编辑器(纯 Web,无需安装)。
+BattleBlock Theater 自制地图(Steam 存档文件夹内的无扩展名地图文件)的浏览器查看器与编辑器。
+纯静态网页应用,无需安装——用 Chrome / Edge 打开即可。
 
-A viewer and in-browser editor for **BattleBlock Theater** custom levels — pure web app, no install required.
+**在线版(GitHub Pages)**:<https://mmi-imm.github.io/bbt-viewer/>
 
-## 功能 / Features
+## 快速开始
 
-- **查看关卡**:读取游戏导出的 `.baf` 关卡文件,按真实贴图渲染(含动画方块帧循环)。
-- **浏览器内编辑**:画笔/橡皮/取色、8 类方块面板、Z/C 切换方块变体、Q/E 切换面板分类。
-- **快捷键**:方向键移动光标、空格填充、Ctrl+Z/Y 撤销重做、ESC 关闭弹窗(完整列表见应用内「❓ 说明」)。
-- **保存**:`Save` 按钮写回 `.baf`(最小差异写回,自动 `.bak` 备份);基于 File System Access API(Chrome/Edge)。
-- **演示关卡**:URL 加 `?demo=1&edit=1&fn=easy` 可直接试玩内置示例。
+### 本地使用
 
-## 在线使用 / Live
+1. 需要一个本地 HTTP 服务(浏览器安全限制,`file://` 直接打开无法读取地图文件)。任选其一:
+   - 有 Node.js:在项目目录运行 `npx serve web`,或 `python tools\serve.py 8765`
+     (自带 no-store 缓存头,改代码后刷新即生效),
+     然后浏览器访问 `http://127.0.0.1:8765/index.html`;
+   - 或把 `web/` 目录部署到任意静态托管(GitHub Pages / Netlify 等)。
+2. 点击顶栏「📁 选择存档文件夹」,选择 BattleBlock Theater 的 Steam 存档文件夹:
+   **Steam 库 → 右键《BattleBlock Theater》→ 管理 → 浏览本地文件**,
+   存档一般在其中的 `userdata\<你的ID>\238460\remote\` 子目录(与 `BattleBlockTheaterSave` 等文件同级)。
+3. 授权后可直接浏览;点「✏️ 编辑」进入编辑模式;改完点「💾 保存」写回原文件。
 
-**https://mmi-imm.github.io/bbt-viewer/**
+### 离线演示
 
-打开即可用;点右上角文件夹图标选择本地关卡文件,或直接进编辑器。
+`index.html?demo=1&edit=1` 自动加载内置演示快照(17 个真实存档文件),
+用于预览效果,不写盘。加 `&anim=0` 可强制关闭方块动画(全静态贴图)。
 
-## 本地运行 / Local
+## 功能
 
-任意静态服务器即可(需要 Node ≥ 18 跑内置工具脚本):
+- **浏览**:扫描文件夹内全部地图文件,显示游戏内真实关卡名;缩放/平移;悬停查看方块名。
+- **编辑**(8 类调色板):左键放置、右键擦除、中键平移;`Z`/`C` 换方块变体、`Q`/`E` 切换调色板分类、
+  `A`/`D` 在当前分类内循环方块(自动跳过同贴图方块)、TAB 吸管;
+  `Del` 擦除悬停格;Ctrl+Z / Ctrl+Y 撤销重做。顶栏「❓ 说明」随时可查完整快捷键表。
+- **选择模式**(按 `T` 或点「⬚ 选择」):单击选择、拖拽框选、Ctrl+点击加/减选;
+  Ctrl+C 复制 / Ctrl+X 剪切 / Ctrl+V 粘贴。
+- **动画**:动态方块自动播放游戏帧循环动画(偏好记在浏览器里);未映射的方块回退静态贴图。
+- **特殊方块表现**:弹簧绘制时压在下方半格(与游戏一致);假砖/隐藏砖/草莓砖闪烁;检查点在上格显示旗帜。
+- **关卡管理**:每个文件最多 15 关;条目悬停 ✏ 重命名 / 🗑 删除;「＋ 加关」;
+  属性栏可改关卡名称、游戏模式、限时。
+- **新建文件**:「＋ 新建文件」直接向存档文件夹写入一个空白地图(自动补边框环)。
+- **保存**:写回原文件(最小差异,只改名字槽/关卡槽/数量字节),并在 `bbt-backups\`
+  子目录自动存一份改动前的 `.bak`。
 
-```bash
-python tools/serve.py 8765
-# 打开 http://localhost:8765/
+## 注意事项
+
+- **Steam 云同步**:编辑期间建议暂停云同步(Steam → 游戏属性 → 更新),
+  避免云端旧文件覆盖本地;冲突时以本地为准,或用 `bbt-backups\` 里的备份恢复。
+- **写回需要 Chromium 系浏览器**(Chrome / Edge,File System Access API);
+  Firefox / Safari 只能只读浏览。
+- 保存后的文件放回原文件夹,游戏内「关卡 → 自制关卡」即可看到/游玩。
+  个别文件是十六进制文本编码,保存时会保持原编码,游戏照常识别。
+- 地图尺寸限制 15×10 – 40×30;草莓 ≤7、出生笼 1、尖刺 ≤64 等游戏内规则在放置时校验。
+
+## 开发
+
+```
+node tests/roundtrip.mjs   # 格式往返(17 文件逐字节)
+node tests/editor.mjs      # 编辑器逻辑
+node tests/selection.mjs   # 选择模式事件流(无头 DOM)
+node tests/levels.mjs      # 关卡管理 / 新建文件
 ```
 
-## 技术说明 / Technical
+设计文档:`docs/plans/`(格式逆向细节与各阶段记录)。
 
-- 贴图与动画数据解析自游戏资源(`AnimFiles/*.baf`,zlib + DDS 容器),见 `tools/` 下的探针脚本。
-- 关卡文件格式逆向资料见 `docs/`。
-- 编辑器状态机与测试:`tests/selection.mjs`(DOM stub 回归)。
-
-## License
-
-MIT
+方块贴图素材来自 JoshuaBragg 的素材包(MIT)。
