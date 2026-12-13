@@ -1,0 +1,33 @@
+{
+  "note": "P5 人工固化映射:block id(十进制)→ .baf 帧段。rot=源帧顺时针旋转角度(方向块共用同一源帧,出图时旋出各向);start/count=帧段(缺省 0/全部);loop=是否循环。人工依据:sidecar 剪辑名 + 对照表目视 + 帧间 SAD 连续性;像素匹配分数仅参考(编辑器贴图与游戏帧画风不同)。",
+  "decisions": {
+    "keep": "20 云(CloudBlock 云絮循环);35-38 激光源(laserblock 透镜待机→发光→发射,源帧光束朝右);39-46 风扇(FanBlock 27 帧混合元素循环,方向无关);47-54 尖刺(spiketrap 伸出/收回循环,源帧朝上,按方向旋转)",
+    "skip_v1": "传送门 63-70(TeleportBlock 盒体/光环/灯条混元素且与静态盒体分裂);传送带 16/17(conveyer_block 风格不符);锯 149/150(AI_sawblade 扇面与支架分裂);检查点 106/107(checkpoint_cube 旗面与金座分裂);光平台 33/34;激光段 207-222(laserbeam 波流方向不明,保留静态读向);弹簧/木传送/牌/轨道:无对应 baf;8:无贴图"
+  },
+  "entries": [
+    { "id": 20, "baf": "CloudBlock.baf", "start": 0, "count": 6, "loop": true, "note": "云絮循环 kCloudClip" },
+
+    { "id": 35, "baf": "laserblock.baf", "start": 0, "count": 3, "loop": true, "rot": 0, "note": "激光源 右:待机→发光→发射" },
+    { "id": 36, "baf": "laserblock.baf", "start": 0, "count": 3, "loop": true, "rot": 90, "note": "激光源 下" },
+    { "id": 37, "baf": "laserblock.baf", "start": 0, "count": 3, "loop": true, "rot": 180, "note": "激光源 左" },
+    { "id": 38, "baf": "laserblock.baf", "start": 0, "count": 3, "loop": true, "rot": 270, "note": "激光源 上" },
+
+    { "id": 39, "baf": "FanBlock.baf", "start": 0, "count": 27, "loop": true, "note": "风扇 右:混合元素循环" },
+    { "id": 40, "baf": "FanBlock.baf", "start": 0, "count": 27, "loop": true, "note": "风扇 右变体" },
+    { "id": 41, "baf": "FanBlock.baf", "start": 0, "count": 27, "loop": true, "note": "风扇 左" },
+    { "id": 42, "baf": "FanBlock.baf", "start": 0, "count": 27, "loop": true, "note": "风扇 左变体" },
+    { "id": 43, "baf": "FanBlock.baf", "start": 0, "count": 27, "loop": true, "note": "风扇 上" },
+    { "id": 44, "baf": "FanBlock.baf", "start": 0, "count": 27, "loop": true, "note": "风扇 上变体" },
+    { "id": 45, "baf": "FanBlock.baf", "start": 0, "count": 27, "loop": true, "note": "风扇 下" },
+    { "id": 46, "baf": "FanBlock.baf", "start": 0, "count": 27, "loop": true, "note": "风扇 下变体" },
+
+    { "id": 47, "baf": "spiketrap.baf", "start": 0, "count": 3, "loop": true, "rot": 0, "note": "尖刺 上:伸出/收回" },
+    { "id": 48, "baf": "spiketrap.baf", "start": 0, "count": 3, "loop": true, "rot": 0, "note": "尖刺 上变体" },
+    { "id": 49, "baf": "spiketrap.baf", "start": 0, "count": 3, "loop": true, "rot": 90, "note": "尖刺 右" },
+    { "id": 50, "baf": "spiketrap.baf", "start": 0, "count": 3, "loop": true, "rot": 90, "note": "尖刺 右变体" },
+    { "id": 51, "baf": "spiketrap.baf", "start": 0, "count": 3, "loop": true, "rot": 270, "note": "尖刺 左" },
+    { "id": 52, "baf": "spiketrap.baf", "start": 0, "count": 3, "loop": true, "rot": 270, "note": "尖刺 左变体" },
+    { "id": 53, "baf": "spiketrap.baf", "start": 0, "count": 3, "loop": true, "rot": 180, "note": "尖刺 下" },
+    { "id": 54, "baf": "spiketrap.baf", "start": 0, "count": 3, "loop": true, "rot": 180, "note": "尖刺 下变体" }
+  ]
+}

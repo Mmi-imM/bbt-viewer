@@ -218,8 +218,75 @@ function encodePng(rgba, w, h) {
   ]);
 }
 
+/* ---------- 最小 PNG 解码(8bit RGBA/RGB/灰度,非隔行;匹配静态贴图用) ---------- */
+
+function paeth(a, b, c) {
+  const p = a + b - c;
+  const pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
+  return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+}
+
+// PNG Buffer → { width, height, rgba:Uint8Array }
+// 支持:8bit、colorType 6(RGBA)/2(RGB)/0(灰度)、非隔行(JoshuaBragg 贴图全部 50x40 RGBA8)
+function decodePng(buf) {
+  const SIG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  for (let i = 0; i < 8; i++) if (buf[i] !== SIG[i]) throw new Error("PNG 签名不符");
+  let off = 8, width = 0, height = 0, bd = 0, ct = 0, inter = 0;
+  const idat = [];
+  while (off + 8 <= buf.length) {
+    const len = buf.readUInt32BE(off);
+    const type = buf.toString("latin1", off + 4, off + 8);
+    const data = buf.subarray(off + 8, off + 8 + len);
+    if (type === "IHDR") {
+      width = data.readUInt32BE(0); height = data.readUInt32BE(4);
+      bd = data[8]; ct = data[9]; inter = data[12];
+    } else if (type === "IDAT") idat.push(Buffer.from(data));
+    else if (type === "IEND") break;
+    off += 12 + len;
+  }
+  if (bd !== 8 || inter !== 0 || (ct !== 6 && ct !== 2 && ct !== 0))
+    throw new Error("不支持的 PNG:bd=" + bd + " ct=" + ct + " interlace=" + inter);
+  const ch = ct === 6 ? 4 : ct === 2 ? 3 : 1;
+  const raw = zlib.inflateSync(Buffer.concat(idat));
+  const stride = width * ch;
+  if (raw.length < (stride + 1) * height) throw new Error("PNG 数据长度不足");
+  const rgba = new Uint8Array(width * height * 4);
+  let prev = Buffer.alloc(stride); // filter 重建用上一行
+  const cur = Buffer.alloc(stride);
+  for (let y = 0; y < height; y++) {
+    const filter = raw[y * (stride + 1)];
+    const line = raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1));
+    for (let x = 0; x < stride; x++) {
+      const left = x >= ch ? cur[x - ch] : 0;
+      const up = prev[x];
+      const ul = x >= ch ? prev[x - ch] : 0;
+      let v = line[x];
+      if (filter === 1) v = (v + left) & 0xff;
+      else if (filter === 2) v = (v + up) & 0xff;
+      else if (filter === 3) v = (v + ((left + up) >> 1)) & 0xff;
+      else if (filter === 4) v = (v + paeth(left, up, ul)) & 0xff;
+      else if (filter !== 0) throw new Error("未知 PNG filter:" + filter);
+      cur[x] = v;
+    }
+    for (let x = 0; x < width; x++) {
+      const o = (y * width + x) * 4;
+      if (ch === 4) {
+        rgba[o] = cur[x * 4]; rgba[o + 1] = cur[x * 4 + 1];
+        rgba[o + 2] = cur[x * 4 + 2]; rgba[o + 3] = cur[x * 4 + 3];
+      } else if (ch === 3) {
+        rgba[o] = cur[x * 3]; rgba[o + 1] = cur[x * 3 + 1];
+        rgba[o + 2] = cur[x * 3 + 2]; rgba[o + 3] = 255;
+      } else {
+        rgba[o] = rgba[o + 1] = rgba[o + 2] = cur[x]; rgba[o + 3] = 255;
+      }
+    }
+    prev = Buffer.from(cur); // 快照当前行,供下一行 up/ul 使用
+  }
+  return { width, height, rgba };
+}
+
 module.exports = {
   inflateBaf, parseBafHeader, readBaf, parseDds,
-  decodeDxt5, decodeDds, encodePng,
+  decodeDxt5, decodeDds, encodePng, decodePng,
   DDS_HEADER_SIZE, BAF_TABLE_OFF, BAF_TABLE_STEP,
 };
