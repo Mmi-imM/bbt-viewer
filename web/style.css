@@ -41,7 +41,7 @@ html, body, #app {
   gap: 8px;
 }
 
-#folder-controls button, #btn-save, #btn-edit, #btn-help {
+#folder-controls button, #btn-save, #btn-edit, #btn-help, #btn-stats, #btn-settings {
   padding: 5px 12px;
   font-size: 12.5px;
   color: #dfe3e8;
@@ -51,8 +51,10 @@ html, body, #app {
   cursor: pointer;
 }
 
-#folder-controls button:hover, #btn-save:hover, #btn-edit:hover, #btn-help:hover { background: #343b48; border-color: #f0c33c; }
+#folder-controls button:hover, #btn-save:hover, #btn-edit:hover, #btn-help:hover,
+#btn-stats:hover, #btn-settings:hover { background: #343b48; border-color: #f0c33c; }
 #btn-save:disabled, #btn-edit:disabled { opacity: 0.5; cursor: default; }
+#btn-stats.active { background: #3a3423; border-color: #f0c33c; color: #f0c33c; }
 
 #btn-save {
   margin-left: auto;
@@ -797,3 +799,130 @@ details.file-group > summary .count {
 }
 
 #cm-yes:hover { background: #4a4229; }
+
+/* ---------- P5.12:设置 / 语言选择 / 统计 ---------- */
+#settings-modal, #lang-modal {
+  position: absolute;
+  inset: 0;
+  z-index: 44;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(10, 12, 15, 0.55);
+}
+
+.set-box { min-width: 340px; max-width: 440px; padding: 0; }
+
+.set-body { padding: 14px 18px 16px; }
+
+.set-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 6px 0;
+  font-size: 12.5px;
+  color: #dfe3e8;
+}
+
+.set-row > span:first-child { min-width: 52px; color: #9aa3b0; }
+
+.set-row select {
+  background: #14161a;
+  color: #dfe3e8;
+  border: 1px solid #3a4150;
+  border-radius: 4px;
+  padding: 4px 6px;
+  font-size: 12.5px;
+}
+
+.set-check { gap: 8px; }
+.set-check input { accent-color: #f0c33c; }
+.set-check > span { color: #dfe3e8; }
+
+.set-note {
+  margin: 8px 0 0;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: #7b8593;
+}
+
+.lang-box {
+  min-width: 300px;
+  padding: 22px 26px 20px;
+  text-align: center;
+}
+
+.lang-title { font-size: 16px; color: #f0c33c; margin-bottom: 6px; }
+.lang-sub { margin: 0 0 14px; font-size: 12px; color: #8a93a0; }
+
+.lang-btns { display: flex; gap: 10px; justify-content: center; }
+
+.lang-btn {
+  min-width: 110px;
+  padding: 8px 14px;
+  font-size: 13px;
+  color: #dfe3e8;
+  background: #2a2f39;
+  border: 1px solid #3a4150;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.lang-btn:hover { background: #3a3423; border-color: #f0c33c; color: #f0c33c; }
+
+#stats-panel {
+  position: fixed;
+  top: 48px;
+  right: 12px;
+  width: 470px;
+  max-width: calc(100vw - 24px);
+  max-height: 66vh;
+  overflow: hidden;
+  z-index: 30;
+  pointer-events: none;          /* 不挡后面的地图编辑 */
+  background: rgba(22, 25, 31, 0.94);
+  border: 1px solid #3a4150;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  padding: 10px 12px 8px;
+  font-size: 11.5px;
+  color: #dfe3e8;
+}
+
+.st-head {
+  font-size: 12px;
+  color: #f0c33c;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #2c313a;
+  margin-bottom: 6px;
+}
+
+.st-grid {
+  columns: 2;
+  column-gap: 14px;
+}
+
+.st-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  break-inside: avoid;
+  padding: 2px 0;
+}
+
+.st-item img {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  flex: none;
+}
+
+.st-name {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.25;
+  color: #b9c2cd;
+}
+
+.st-item b { color: #f0c33c; font-weight: 600; }

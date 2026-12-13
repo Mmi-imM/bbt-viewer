@@ -4,42 +4,37 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
-<title>BBT 自制地图查看器</title>
-<link rel="stylesheet" href="style.css?v=p62">
+<title data-i18n>BBT 自制地图查看器</title>
+<link rel="stylesheet" href="style.css?v=p63">
 </head>
 <body>
 <div id="app">
   <header id="topbar">
-    <div class="brand">🎭 BBT 自制地图</div>
+    <div class="brand" data-i18n>🎭 BBT 自制地图</div>
     <div id="folder-controls">
-      <button id="btn-pick" title="选择 BattleBlock Theater 的 Steam 存档文件夹">📁 选择存档文件夹</button>
-      <button id="btn-reauth" hidden>🔑 重新授权</button>
-      <span id="folder-status">未连接文件夹</span>
+      <button id="btn-pick" title="选择 BattleBlock Theater 的 Steam 存档文件夹" data-i18n-title data-i18n>📁 选择存档文件夹</button>
+      <button id="btn-reauth" hidden data-i18n>🔑 重新授权</button>
+      <span id="folder-status" data-i18n>未连接文件夹</span>
     </div>
-    <span id="mode-badge" class="badge" hidden>只读</span>
-    <button id="btn-save" hidden title="把改动写回文件(自动备份到 bbt-backups/)">💾 保存</button>
-    <button id="btn-edit" hidden title="切换编辑模式(可写文件夹或演示快照可用)">✏️ 编辑</button>
-    <button id="btn-help" title="功能清单与快捷键说明">❓ 说明</button>
-    <span id="ver-tag" title="当前前端版本(排缓存问题用)">p62</span>
+    <span id="mode-badge" class="badge" hidden data-i18n>只读</span>
+    <button id="btn-save" hidden title="把改动写回文件(自动备份到 bbt-backups/)" data-i18n-title data-i18n>💾 保存</button>
+    <button id="btn-edit" hidden title="切换编辑模式(可写文件夹或演示快照可用)" data-i18n-title data-i18n>✏️ 编辑</button>
+    <button id="btn-stats" hidden title="统计当前关卡每种方块的使用次数" data-i18n-title data-i18n>📊 统计</button>
+    <button id="btn-help" title="功能清单与快捷键说明" data-i18n-title data-i18n>❓ 说明</button>
+    <button id="btn-settings" title="语言、调色板等设置" data-i18n-title data-i18n>⚙ 设置</button>
+    <span id="ver-tag" title="当前前端版本(排缓存问题用)" data-i18n-title>p63</span>
   </header>
   <aside id="sidebar">
     <div id="sidebar-header">
       <div id="stats"></div>
-      <button id="btn-newfile" hidden title="新建一个空白地图文件(写入存档文件夹)">＋ 新建文件</button>
+      <button id="btn-newfile" hidden title="新建一个空白地图文件(写入存档文件夹)" data-i18n-title data-i18n>＋ 新建文件</button>
     </div>
     <div id="file-list">
-      <div id="empty-state">
-        <p>连接 Steam 存档文件夹后,这里会列出全部自制地图。</p>
-        <p class="sub">存档位置(<b>不是</b>游戏安装目录):<br><code>&lt;Steam 目录&gt;\userdata\&lt;ID&gt;\238460\remote</code></p>
-        <p class="sub">「Steam 目录」= 含 <b>Steam.exe</b> 的文件夹,<br>常见为 <code>C:\Program Files (x86)\Steam</code>。</p>
-        <p class="sub">提示「包含系统文件」或想换方式打开, <button id="btn-folder-help" class="link">点这里</button></p>
-        <p class="sub">也可以直接把 <code>remote</code> 文件夹拖进窗口。</p>
-        <button id="btn-demo" class="link">加载演示快照(离线)</button>
-      </div>
+      <div id="empty-state" data-i18n-html="empty"></div>
     </div>
     <div id="sidebar-footer">
-      格式解析:<code>js/format.js</code>(P0)<br>
-      文件夹访问:<code>js/store.js</code>(P1)
+      <span data-i18n>格式解析:</span><code>js/format.js</code><br>
+      <span data-i18n>文件夹访问:</span><code>js/store.js</code>
     </div>
   </aside>
   <main id="stage">
@@ -47,159 +42,133 @@
     <div id="palette" hidden></div>
     <div id="infobar" hidden></div>
     <div id="lv-props" hidden>
-      <label>名称 <input id="lp-name" maxlength="15" placeholder="(未命名)"></label>
-      <label>模式 <select id="lp-mode"></select></label>
-      <label>限时 <input id="lp-time" type="number" min="0" max="255" step="1"> 秒</label>
-      <button id="lp-theme" title="编辑方块样式/配色/天空/背景">🎨 主题</button>
+      <label><span data-i18n>名称</span> <input id="lp-name" maxlength="15" placeholder="(未命名)" data-i18n-ph></label>
+      <label><span data-i18n>模式</span> <select id="lp-mode"></select></label>
+      <label><span data-i18n>限时</span> <input id="lp-time" type="number" min="0" max="255" step="1"> <span data-i18n>秒</span></label>
+      <button id="lp-theme" title="编辑方块样式/配色/天空/背景" data-i18n-title data-i18n>🎨 主题</button>
       <span id="lp-role" class="badge"></span>
     </div>
     <div id="theme-props" hidden>
       <div class="tp-head">
-        <span>🎨 关卡主题</span>
-        <button id="tp-close" title="收起(不保存时只是预览)">×</button>
+        <span data-i18n>🎨 关卡主题</span>
+        <button id="tp-close" title="收起(不保存时只是预览)" data-i18n-title>×</button>
       </div>
       <div class="tp-grid">
-        <label>方块样式
+        <label><span data-i18n>方块样式</span>
           <select id="tp-style"></select>
         </label>
-        <label>天空
+        <label><span data-i18n>天空</span>
           <select id="tp-sky"></select>
           <i class="tp-chip" id="tp-chip-sky"></i>
         </label>
-        <label>Block 1 配色
+        <label><span data-i18n>Block 1 配色</span>
           <select id="tp-col1"></select>
           <i class="tp-chip" id="tp-chip-col1"></i>
         </label>
-        <label>Block 2 配色
+        <label><span data-i18n>Block 2 配色</span>
           <select id="tp-col2"></select>
           <i class="tp-chip" id="tp-chip-col2"></i>
         </label>
-        <label>背景
+        <label><span data-i18n>背景</span>
           <select id="tp-bg"></select>
         </label>
-        <label>特殊背景
+        <label><span data-i18n>特殊背景</span>
           <select id="tp-sbg"></select>
         </label>
       </div>
-      <div class="tp-note">改动立即预览,点「💾 保存」写回文件</div>
+      <div class="tp-note" data-i18n>改动立即预览,点「💾 保存」写回文件</div>
     </div>
     <div id="tooltip"></div>
-    <div id="hint">滚轮缩放 · 拖拽平移 · [ / ] 切换关卡 · PageUp/PageDown 切换文件</div>
-    <div id="hint-edit" hidden>左键放置 · 右键擦除 · 方向键换方向 · Z/C 换变体 · Q/E 换分类 · A/D 选方块 · TAB 吸管 · B 橡皮 · T 选择模式 · Ctrl+C/X/V 复制剪切粘贴 · Ctrl+Z/Y 撤销重做 · 中键平移</div>
+    <div id="hint" data-i18n>滚轮缩放 · 拖拽平移 · [ / ] 切换关卡 · PageUp/PageDown 切换文件</div>
+    <div id="hint-edit" hidden data-i18n>左键放置 · 右键擦除 · 方向键换方向 · Z/C 换变体 · Q/E 换分类 · A/D 选方块 · TAB 吸管 · B 橡皮 · T 选择模式 · Ctrl+C/X/V 复制剪切粘贴 · Ctrl+Z/Y 撤销重做 · 中键平移</div>
     <div id="confirm-modal" hidden>
       <div class="cm-box">
         <div id="cm-msg"></div>
         <div class="cm-btns">
-          <button id="cm-yes">覆盖</button>
-          <button id="cm-no">取消</button>
+          <button id="cm-yes" data-i18n>覆盖</button>
+          <button id="cm-no" data-i18n>取消</button>
         </div>
       </div>
     </div>
     <div id="nl-modal" hidden>
       <div class="cm-box nl-box">
-        <div class="nl-title" id="nl-title">新建关卡</div>
-        <label class="nl-row" id="nl-file-row" hidden>文件名称
-          <input id="nl-file" type="text" maxlength="40" placeholder="写入存档文件夹的文件名">
+        <div class="nl-title" id="nl-title" data-i18n>新建关卡</div>
+        <label class="nl-row" id="nl-file-row" hidden><span data-i18n>文件名称</span>
+          <input id="nl-file" type="text" maxlength="40" placeholder="写入存档文件夹的文件名" data-i18n-ph>
         </label>
-        <label class="nl-row">关卡名称
-          <input id="nl-name" type="text" maxlength="15" placeholder="(可留空,游戏内显示为 1)">
+        <label class="nl-row"><span data-i18n>关卡名称</span>
+          <input id="nl-name" type="text" maxlength="15" placeholder="(可留空,游戏内显示为 1)" data-i18n-ph>
         </label>
         <div class="nl-row nl-size">
-          <span class="nl-lab">宽度</span>
+          <span class="nl-lab" data-i18n>宽度</span>
           <input id="nl-w-range" type="range" min="15" max="40" step="1" value="30">
           <input id="nl-w-num" type="number" min="15" max="40" step="1" value="30">
         </div>
         <div class="nl-row nl-size">
-          <span class="nl-lab">高度</span>
+          <span class="nl-lab" data-i18n>高度</span>
           <input id="nl-h-range" type="range" min="10" max="30" step="1" value="20">
           <input id="nl-h-num" type="number" min="10" max="30" step="1" value="20">
         </div>
         <div class="cm-btns">
-          <button id="nl-ok">创建</button>
-          <button id="nl-cancel">取消</button>
+          <button id="nl-ok" data-i18n>创建</button>
+          <button id="nl-cancel" data-i18n>取消</button>
         </div>
       </div>
     </div>
-    <div id="welcome">
-      <h2>连接存档文件夹</h2>
-      <p>点击上方「选择存档文件夹」,或直接拖放 <code>remote</code> 文件夹到此处。</p>
-      <p class="sub">存档在 <code>&lt;Steam 安装目录&gt;\userdata\&lt;账户数字ID&gt;\238460\remote</code>,
-        选这个 <code>remote</code> 文件夹即可(不是游戏安装目录)。</p>
-      <p class="sub">本工具为纯静态网页,文件不会上传到任何服务器。</p>
-    </div>
+    <div id="welcome" data-i18n-html="welcome"></div>
     <div id="drop-overlay" hidden>
-      <div>释放以载入地图文件夹</div>
+      <div data-i18n>释放以载入地图文件夹</div>
     </div>
     <div id="error" hidden></div>
     <div id="help-modal" hidden>
       <div class="cm-box help-box">
         <div class="help-head">
-          <span class="help-title">🎭 功能与快捷键说明</span>
-          <button id="help-close" title="关闭(ESC)">×</button>
+          <span class="help-title" data-i18n>🎭 功能与快捷键说明</span>
+          <button id="help-close" title="关闭(ESC)" data-i18n-title>×</button>
         </div>
-        <div class="help-body">
-          <h4>功能清单</h4>
-          <ul>
-            <li><b>浏览</b>:点击「选择存档文件夹」或直接拖入 Steam 的 <code>remote</code> 文件夹,左侧列出全部自制地图,点击即可只读查看。</li>
-            <li><b>编辑</b>:点「✏️ 编辑」进入——左键放置、右键擦除、B 切换橡皮、TAB 吸管吸取方块、T 进入框选模式(可复制/剪切/粘贴)。</li>
-            <li><b>关卡属性</b>:可写文件夹中可修改关卡名称、游戏模式、限时。</li>
-            <li><b>文件</b>:「＋ 新建文件」建地图文件,编辑模式可新建关卡;「💾 保存」写回文件并自动备份 .bak 到 bbt-backups/。</li>
-            <li><b>动画</b>:动态方块自动播放游戏帧循环动画(偏好记在浏览器里;地址栏加 <code>?anim=0</code> 可强制全静态贴图,适合大地图)。</li>
-            <li><b>特殊方块表现</b>:弹簧绘制时压在下方半格(与游戏一致);假砖/隐藏砖/草莓砖等每 2 秒闪烁;检查点在上格显示旗帜。</li>
-            <li><b>主题渲染</b>:方块样式、方块配色、天空与背景都按关卡文件里的参数绘制(使用游戏 <code>Cube.baf</code> 色板与 <code>skyColours</code>)。注意:游戏编辑器的「试玩」会沿用编辑器当前主题,<b>不读取文件里保存的主题</b>;想看真实主题请重启游戏后从「我的播放列表」进入,或直接以本页为准。</li>
-            <li><b>主题设置</b>:编辑模式下点右下「🎨 主题」可改方块样式、Block 1/2 配色、天空、背景与特殊背景,改动立即预览,点「💾 保存」写回关卡文件。</li>
-          </ul>
-          <h4>快捷键 — 导航(随时可用)</h4>
-          <table class="help-keys">
-            <tr><td><kbd>滚轮</kbd></td><td>缩放</td></tr>
-            <tr><td><kbd>拖拽</kbd> / <kbd>中键</kbd></td><td>平移画布</td></tr>
-            <tr><td><kbd>[</kbd> <kbd>]</kbd> 或 <kbd>←</kbd> <kbd>→</kbd></td><td>切换关卡</td></tr>
-            <tr><td><kbd>PgUp</kbd> <kbd>PgDn</kbd></td><td>切换文件</td></tr>
-          </table>
-          <h4>快捷键 — 编辑模式</h4>
-          <table class="help-keys">
-            <tr><td><kbd>Z</kbd> <kbd>C</kbd></td><td>换方块变体(方向)</td></tr>
-            <tr><td><kbd>Q</kbd> <kbd>E</kbd></td><td>切换调色板分类页签</td></tr>
-            <tr><td><kbd>A</kbd> <kbd>D</kbd></td><td>当前分类内循环方块(跳过同贴图方块)</td></tr>
-            <tr><td><kbd>方向键</kbd></td><td>直接设置方块方向(有方向家族的方块)</td></tr>
-            <tr><td><kbd>B</kbd></td><td>切换橡皮</td></tr>
-            <tr><td><kbd>TAB</kbd></td><td>吸管(吸取悬停格方块)</td></tr>
-            <tr><td><kbd>T</kbd></td><td>切换选择(框选)模式</td></tr>
-            <tr><td><kbd>Del</kbd> / <kbd>Backspace</kbd></td><td>擦除悬停格</td></tr>
-            <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd> <kbd>X</kbd> <kbd>V</kbd></td><td>复制 / 剪切 / 粘贴</td></tr>
-            <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd></td><td>撤销 / 重做</td></tr>
-          </table>
-          <p class="help-sub">选择模式下:左键拖拽框选,Ctrl+点击 加选/反选。</p>
-          <h4 id="help-folder">找不到存档文件夹 / 提示「包含系统文件」</h4>
-          <ul>
-            <li>自制地图在 <code>&lt;Steam 安装目录&gt;\userdata\&lt;账户数字ID&gt;\238460\remote</code>。
-              <b>不是</b>游戏库里的 <code>steamapps\common\BattleBlock Theater</code>。</li>
-            <li>「Steam 安装目录」= 含 <code>Steam.exe</code> 的文件夹,一般在
-              <code>C:\Program Files (x86)\Steam</code> 或 <code>D:\Steam</code>。
-              不确定在哪?Steam 运行时在任务管理器里找到 Steam 进程 → 右键「打开文件所在位置」。</li>
-            <li><b>Chrome/Edge 会拒绝</b> <code>C:\</code>、<code>C:\Windows</code>、
-              <code>C:\Program Files*</code>、<code>AppData</code> 这些位置(安全限制,任何网页都一样)。
-              这时请<b>直接选择很深的 <code>remote</code> 文件夹本身</b>,不要先点上一级;
-              Chrome 只拦截<b>被选中的文件夹</b>及更上层,<code>remote</code> 本身不会被拦。</li>
-            <li>还是不行就两个替代办法:① 把 <code>remote</code> 文件夹<b>拖进本页面</b>(拖放不受该限制);
-              ② 把 <code>remote</code> 复制到「文档」等普通位置,改完再复制回去。</li>
-            <li>只读查看不需要权限;要保存才需要「允许编辑」。</li>
-          </ul>
+        <div class="help-body" id="help-body" data-i18n-html="help"></div>
+      </div>
+    </div>
+    <div id="settings-modal" hidden>
+      <div class="cm-box set-box">
+        <div class="help-head">
+          <span class="help-title" data-i18n>⚙ 设置</span>
+          <button id="set-close" title="关闭(ESC)" data-i18n-title>×</button>
+        </div>
+        <div class="set-body">
+          <label class="set-row">
+            <span data-i18n>语言</span>
+            <select id="set-lang"></select>
+          </label>
+          <label class="set-row set-check">
+            <input id="set-click" type="checkbox">
+            <span data-i18n>调色板:点击才选中方块</span>
+          </label>
+          <p class="set-note" data-i18n>默认滑过就选中;勾选后分类页签和方块都要点击才生效(适合方块较多、格子换行时)。</p>
+          <p class="set-note" data-i18n>设置会自动记住,存在本机浏览器里。</p>
         </div>
       </div>
     </div>
+    <div id="lang-modal" hidden>
+      <div class="cm-box lang-box">
+        <div class="lang-title" data-i18n>选择语言</div>
+        <p class="lang-sub" data-i18n>选择你的语言,之后可在「⚙ 设置」里修改。</p>
+        <div class="lang-btns" id="lang-btns"></div>
+      </div>
+    </div>
+    <div id="stats-panel" hidden></div>
   </main>
 </div>
 <!-- 改动任一 web 脚本后,同步提升此版本号以防浏览器缓存旧文件 -->
-<script>window.BBT_VER = "p62";</script>
-<script src="blocknames.js?v=p62"></script>
-<script src="js/assets.js?v=p62"></script>
-<script src="js/blocks.js?v=p62"></script>
-<script src="js/anim.js?v=p62"></script>
-<script src="js/format.js?v=p62"></script>
-<script src="js/store.js?v=p62"></script>
-<script src="js/editor.js?v=p62"></script>
-<script src="app.js?v=p62"></script>
+<script>window.BBT_VER = "p63";</script>
+<script src="js/i18n.js?v=p63"></script>
+<script src="blocknames.js?v=p63"></script>
+<script src="js/assets.js?v=p63"></script>
+<script src="js/blocks.js?v=p63"></script>
+<script src="js/anim.js?v=p63"></script>
+<script src="js/format.js?v=p63"></script>
+<script src="js/store.js?v=p63"></script>
+<script src="js/editor.js?v=p63"></script>
+<script src="app.js?v=p63"></script>
 </body>
 </html>
-

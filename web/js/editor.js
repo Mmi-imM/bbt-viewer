@@ -15,6 +15,8 @@
 window.BBTEditor = (() => {
   "use strict";
 
+  const T = (s, v) => (typeof window !== "undefined" && window.t ? window.t(s, v) : s);
+
   const B = window.BBTBlocks;
   const NAMES = window.BBT_BLOCK_NAMES || {};
   const ANIM = window.BBTAnim;   // P5 动画层(可能未加载)
@@ -32,6 +34,7 @@ window.BBTEditor = (() => {
   let dom = null;                  // { root, selLabel, undoBtn, redoBtn, gridEl }
   let statusTimer = 0;
   let onToggleSel = () => {};      // app 注入:切换选择模式
+  let clickSelect = false;         // 设置:调色板「点击才选中」(默认悬停选中)
 
   // ---------- 校验 ----------
   function ruleFor(id) {
@@ -219,16 +222,16 @@ window.BBTEditor = (() => {
 
     // P5.1 检查点旗帜格规则:检查点(106/107)上一格是旗帜位(grid 恒 0),
     // 不接受任何放置;放检查点时其旗帜位(上一格)也必须为空。
-    if (flagOwnerAt(lv, c, r)) return "此格是上方检查点的旗帜位,不能放置";
+    if (flagOwnerAt(lv, c, r)) return T("此格是上方检查点的旗帜位,不能放置");
     if ((selectedId === 106 || selectedId === 107) && r > 0 && lv.grid[idx - lv.w] !== 0)
-      return "检查点上一格(旗帜位)被占用";
+      return T("检查点上一格(旗帜位)被占用");
 
     // 数量上限校验
     const rule = ruleFor(selectedId);
     if (rule) {
       const n = countIds(lv.grid, rule.ids);
       if (n >= rule.max) {
-        return `${rule.zh} 已达上限 ${rule.max}(当前 ${n})`;
+        return T("{rule} 已达上限 {max}(当前 {n})", { rule: T(rule.zh), max: rule.max, n });
       }
     }
 
@@ -245,7 +248,7 @@ window.BBTEditor = (() => {
     refreshPalette();
     renderHook();
     const nm = NAMES[id] || `ID ${id}`;
-    status(`已吸取:${nm}(0x${id.toString(16).toUpperCase().padStart(2, "0")})`);
+    status(T("已吸取:{name}(0x{hex})", { name: nm, hex: id.toString(16).toUpperCase().padStart(2, "0") }));
   }
 
   // ---------- P5.2 分类/方块循环(Z/C 切分类,A/D 切当前分类内方块) ----------
@@ -362,8 +365,9 @@ window.BBTEditor = (() => {
   });
 
   function catLabel(key) {
-    if (key === "special") return { zh: "特殊 E6–FF" };
-    return B.CATEGORIES.find(c => c.key === key) || { zh: key };
+    if (key === "special") return { zh: T("特殊 E6–FF") };
+    const c = B.CATEGORIES.find(x => x.key === key);
+    return c ? { ...c, zh: T(c.zh) } : { zh: key };
   }
 
   function catIds(key) {
@@ -379,18 +383,18 @@ window.BBTEditor = (() => {
     tools.className = "pal-tools";
 
     dom.paintBtn = document.createElement("button");
-    dom.paintBtn.textContent = "🖌 画笔";
-    dom.paintBtn.title = "左键放置选中方块(快捷键 B 切换橡皮)";
+    dom.paintBtn.textContent = T("🖌 画笔");
+    dom.paintBtn.title = T("左键放置选中方块(快捷键 B 切换橡皮)");
     dom.paintBtn.addEventListener("click", () => setTool("paint"));
 
     dom.eraseBtn = document.createElement("button");
-    dom.eraseBtn.textContent = "🧽 橡皮";
-    dom.eraseBtn.title = "左键擦除(快捷键 B 切换;右键随时擦除)";
+    dom.eraseBtn.textContent = T("🧽 橡皮");
+    dom.eraseBtn.title = T("左键擦除(快捷键 B 切换;右键随时擦除)");
     dom.eraseBtn.addEventListener("click", () => setTool("erase"));
 
     dom.selBtn = document.createElement("button");
-    dom.selBtn.textContent = "⬚ 选择";
-    dom.selBtn.title = "选择模式(快捷键 T):点击单选 / 拖拽框选,Ctrl+C 复制,Ctrl+X 剪切,Ctrl+V 粘贴";
+    dom.selBtn.textContent = T("⬚ 选择");
+    dom.selBtn.title = T("选择模式(快捷键 T):点击单选 / 拖拽框选,Ctrl+C 复制,Ctrl+X 剪切,Ctrl+V 粘贴");
     dom.selBtn.addEventListener("click", () => { if (onToggleSel) onToggleSel(); });
 
     tools.append(dom.paintBtn, dom.eraseBtn, dom.selBtn);
@@ -400,13 +404,13 @@ window.BBTEditor = (() => {
     tools.appendChild(sep);
 
     dom.undoBtn = document.createElement("button");
-    dom.undoBtn.textContent = "↩ 撤销";
+    dom.undoBtn.textContent = T("↩ 撤销");
     dom.undoBtn.title = "Ctrl+Z";
     dom.undoBtn.addEventListener("click", () => {
       if (window.BBTAppState && window.BBTAppState.undoCurrent()) refreshPalette();
     });
     dom.redoBtn = document.createElement("button");
-    dom.redoBtn.textContent = "↪ 重做";
+    dom.redoBtn.textContent = T("↪ 重做");
     dom.redoBtn.title = "Ctrl+Y";
     dom.redoBtn.addEventListener("click", () => {
       if (window.BBTAppState && window.BBTAppState.redoCurrent()) refreshPalette();
@@ -432,9 +436,11 @@ window.BBTEditor = (() => {
       t.className = "pal-tab";
       t.dataset.cat = ck;
       t.textContent = catLabel(ck).zh;
-      t.addEventListener("mouseenter", () => {
-        if (curCat !== ck) { curCat = ck; refreshPalette(); }
-      });
+      if (!clickSelect) {
+        t.addEventListener("mouseenter", () => {
+          if (curCat !== ck) { curCat = ck; refreshPalette(); }
+        });
+      }
       t.addEventListener("click", () => { curCat = ck; refreshPalette(); });
       tabs.appendChild(t);
     }
@@ -476,7 +482,7 @@ window.BBTEditor = (() => {
         if (bl) {
           img.dataset.phase = "0";
           blinkChipEls.push({ el: img, id, alt: bl.alt });
-          chip.title += ` (与${NAMES[bl.alt] || bl.alt}每 2 秒交替显示)`;
+          chip.title += T(" (与{name}每 2 秒交替显示)", { name: NAMES[bl.alt] || bl.alt });
         }
         chip.appendChild(img);
       }
@@ -486,15 +492,18 @@ window.BBTEditor = (() => {
         tag.textContent = id.toString(16).toUpperCase();
         chip.appendChild(tag);
       }
-      // 悬停即选中(不重建网格,只换高亮;同步刷新地图虚影)
-      chip.addEventListener("mouseenter", () => {
-        if (selectedId === id) return;
-        selectedId = id;
-        dom.gridEl.querySelectorAll(".chip").forEach(ch =>
-          ch.classList.toggle("selected", +ch.dataset.id === selectedId));
-        refreshSelLabel();
-        renderHook();
-      });
+      // 悬停即选中(不重建网格,只换高亮;同步刷新地图虚影);
+      // 设置里勾选「点击才选中」后,悬停不改变选中,只有点击生效
+      if (!clickSelect) {
+        chip.addEventListener("mouseenter", () => {
+          if (selectedId === id) return;
+          selectedId = id;
+          dom.gridEl.querySelectorAll(".chip").forEach(ch =>
+            ch.classList.toggle("selected", +ch.dataset.id === selectedId));
+          refreshSelLabel();
+          renderHook();
+        });
+      }
       chip.addEventListener("click", () => {
         selectedId = id;
         setTool("paint");
@@ -511,13 +520,15 @@ window.BBTEditor = (() => {
     const fam = familyKeyOf(selectedId);
     let extra = "";
     if (fam) {
-      const famZh = { spike: "尖刺", fan: "风扇", rail: "轨道", teleporter: "传送门",
-        laserSrc: "激光源", laserSeg: "激光段", woodTrans: "木质过渡块", sign: "指示牌",
-        conveyor: "传送带", lightPlat: "蓝光板", saw: "锯", spring: "弹射板" }[fam] || fam;
+      const famZh = { spike: T("尖刺"), fan: T("风扇"), rail: T("轨道"), teleporter: T("传送门"),
+        laserSrc: T("激光源"), laserSeg: T("激光段"), woodTrans: T("木质过渡块"), sign: T("指示牌"),
+        conveyor: T("传送带"), lightPlat: T("蓝光板"), saw: T("锯"), spring: T("弹射板") }[fam] || fam;
       const d = dirOf(selectedId);
-      extra = ` · ${famZh}${d ? "(" + (B.DIR_ZH[d] || d) + ")" : ""}${B.FAMILIES[fam].variantCount > 1 ? " · E/Q 换变体" : ""}`;
+      extra = " · " + famZh +
+        (d ? "(" + T(B.DIR_ZH[d] || d) + ")" : "") +
+        (B.FAMILIES[fam].variantCount > 1 ? T(" · E/Q 换变体") : "");
     }
-    dom.selLabel.textContent = `选中:${nm}${extra}`;
+    dom.selLabel.textContent = T("选中:{name}{extra}", { name: nm, extra });
     if (dom.undoBtn) dom.undoBtn.disabled = true;   // app 注入的 canUndo 状态由 updateUndoButtons 处理
   }
 
@@ -553,8 +564,19 @@ window.BBTEditor = (() => {
 
   function clearUndo() { undoMap.clear(); }
 
+  // 设置:调色板点击选中(默认悬停选中);切换后立即重建调色板
+  function setClickSelect(on) {
+    clickSelect = !!on;
+    if (dom && dom.root) { buildPalette(dom.root); }
+  }
+
+  // 语言切换后重建调色板(分类名/按钮文字)
+  function refreshLang() {
+    if (dom && dom.root) buildPalette(dom.root);
+  }
+
   return {
-    buildPalette, setEnabled, clearUndo,
+    buildPalette, setEnabled, clearUndo, setClickSelect, refreshLang,
     get enabled() { return enabled; },
     get selectedId() { return selectedId; },
     get tool() { return tool; },

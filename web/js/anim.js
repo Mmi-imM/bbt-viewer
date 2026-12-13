@@ -7,6 +7,8 @@
 (() => {
   "use strict";
 
+  const T = (s, v) => (typeof window !== "undefined" && window.t ? window.t(s, v) : s);
+
   const LS_KEY = "bbt.anim";
   const SHEET_DIR = "res/animSprites/";
   const FRAME_W = 50, FRAME_H = 40;   // 与 extract 出图一致
@@ -63,7 +65,7 @@
         start();
       })
       .catch(err => {
-        console.warn("[anim] manifest 加载失败(回退静态贴图):", err);
+        console.warn(T("[anim] manifest 加载失败(回退静态贴图):"), err);
         anim.ready = true;
         notify();
       });

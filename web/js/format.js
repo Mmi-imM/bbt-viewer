@@ -28,6 +28,8 @@
 })(typeof self !== "undefined" ? self : globalThis, function () {
   "use strict";
 
+  const T = (s, v) => (typeof window !== "undefined" && window.t ? window.t(s, v) : s);
+
   // ---------- 常量 ----------
   const HEADER_LEN = 0x218;          // 槽区起始
   const SLOT = 0x7d4;                // 每槽 2004 字节
@@ -144,12 +146,12 @@
       if (dec && dec.length >= CONTENT_SIZE) {
         raw = dec;
         encoding = "hex-text";
-        warnings.push("文件以十六进制文本存储,回写将保持该编码");
+        warnings.push(T("文件以十六进制文本存储,回写将保持该编码"));
       }
     }
 
     if (raw.length < HEADER_LEN + SLOT) {
-      return { ok: false, error: `文件过小(${raw.length} 字节),不是地图文件`, encoding, warnings };
+      return { ok: false, error: T("文件过小({n} 字节),不是地图文件", { n: raw.length }), encoding, warnings };
     }
 
     const levelCountByte = raw[3];
@@ -182,9 +184,9 @@
 
     const usedCount = levels.filter(l => l.used).length;
     if ((levelCountByte < 1 || levelCountByte > SLOT_COUNT) && usedCount > 0) {
-      warnings.push(`关卡数量字节异常(${levelCountByte}),按槽位结构推断为 ${usedCount}`);
+      warnings.push(T("关卡数量字节异常({byte}),按槽位结构推断为 {n}", { byte: levelCountByte, n: usedCount }));
     } else if (levelCountByte !== usedCount && usedCount > 0) {
-      warnings.push(`关卡数量字节(${levelCountByte})与有效槽位(${usedCount})不一致`);
+      warnings.push(T("关卡数量字节({byte})与有效槽位({n})不一致", { byte: levelCountByte, n: usedCount }));
     }
 
     return {
@@ -256,7 +258,9 @@
     const fileName = o.fileName || "New Level";
     const w = o.w || MIN_W, h = o.h || MIN_H;
     if (w < MIN_W || w > MAX_W || h < MIN_H || h > MAX_H) {
-      throw new Error(`尺寸越界:${w}x${h}(范围 ${MIN_W}x${MIN_H}-${MAX_W}x${MAX_H})`);
+      throw new Error(T("尺寸越界:{w}x{h}(范围 {minW}x{minH}-{maxW}x{maxH})", {
+        w, h, minW: MIN_W, minH: MIN_H, maxW: MAX_W, maxH: MAX_H,
+      }));
     }
     const raw = new Uint8Array(FILE_SIZE);
     raw[0] = 1;
@@ -273,7 +277,7 @@
     raw[off + 5] = w; raw[off + 6] = h;
     // params/grid/tail 由 parse 填充(全零);设置合理默认参数
     const model = parse(raw);
-    if (!model.ok) throw new Error("新建文件模板解析失败");
+    if (!model.ok) throw new Error(T("新建文件模板解析失败"));
     model.names[0] = fileName;
     model.names[1] = "1";
     model.levels[0].w = w; model.levels[0].h = h;
@@ -324,22 +328,22 @@
 
   // 槽位角色提示(游戏结构:10-11 Boss 限时、12-14 限时、15 隐藏;index 从 0 起)
   function slotRole(index) {
-    if (index === 9 || index === 10) return "Boss(限时)";
-    if (index >= 11 && index <= 13) return "限时";
-    if (index === 14) return "隐藏";
+    if (index === 9 || index === 10) return T("Boss(限时)");
+    if (index >= 11 && index <= 13) return T("限时");
+    if (index === 14) return T("隐藏");
     return "";
   }
 
   // ---------- 基础校验(P2 扩展完整规则表) ----------
   function validateLevel(lv) {
     const errs = [];
-    if (lv.w < MIN_W || lv.w > MAX_W) errs.push(`宽度 ${lv.w} 越界(${MIN_W}-${MAX_W})`);
-    if (lv.h < MIN_H || lv.h > MAX_H) errs.push(`高度 ${lv.h} 越界(${MIN_H}-${MAX_H})`);
-    if (!lv.grid || lv.grid.length !== lv.w * lv.h) errs.push("网格长度不匹配");
+    if (lv.w < MIN_W || lv.w > MAX_W) errs.push(T("宽度 {w} 越界({minW}-{maxW})", { w: lv.w, minW: MIN_W, maxW: MAX_W }));
+    if (lv.h < MIN_H || lv.h > MAX_H) errs.push(T("高度 {h} 越界({minH}-{maxH})", { h: lv.h, minH: MIN_H, maxH: MAX_H }));
+    if (!lv.grid || lv.grid.length !== lv.w * lv.h) errs.push(T("网格长度不匹配"));
     if (lv.params) {
       for (let i = 0; i < PARAM_FIELDS.length; i++) {
         const f = PARAM_FIELDS[i], v = lv.params[i];
-        if (v > f.max) errs.push(`${f.name}=${v} 越界(0-${f.max})`);
+        if (v > f.max) errs.push(T("{field}={value} 越界(0-{max})", { field: f.name, value: v, max: f.max }));
       }
     }
     return errs;

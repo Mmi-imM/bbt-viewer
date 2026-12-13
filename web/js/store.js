@@ -13,6 +13,8 @@
 window.BBTStore = (() => {
   "use strict";
 
+  const T = (s, v) => (typeof window !== "undefined" && window.t ? window.t(s, v) : s);
+
   const F = window.BBTFormat;
   const BACKUP_DIR = "bbt-backups";
 
@@ -212,7 +214,7 @@ window.BBTStore = (() => {
       backupName = fileHandle.name + ".bak";
     } catch (e) {
       // 备份失败不阻塞保存(文件可能只读挂载等);调用方可检查返回值
-      console.warn("备份失败:", e);
+      console.warn(T("备份失败:"), e);
     }
     // 写回
     const writable = await fileHandle.createWritable();

@@ -2,6 +2,9 @@
 (() => {
 "use strict";
 
+// i18n:语言函数由 i18n.js 提供;Node/无 i18n 环境退回原文
+const T = (s, v) => (typeof window !== "undefined" && window.t ? window.t(s, v) : s);
+
 const F = window.BBTFormat;
 const ED = window.BBTEditor;
 const NAMES = window.BBT_BLOCK_NAMES || {};
@@ -47,8 +50,16 @@ const folderStatus = document.getElementById("folder-status");
 const modeBadge = document.getElementById("mode-badge");
 const btnPick = document.getElementById("btn-pick");
 const btnReauth = document.getElementById("btn-reauth");
-const btnDemo = document.getElementById("btn-demo");
 const btnEdit = document.getElementById("btn-edit");
+const btnStats = document.getElementById("btn-stats");
+const btnSettings = document.getElementById("btn-settings");
+const statsPanel = document.getElementById("stats-panel");
+const settingsModal = document.getElementById("settings-modal");
+const setLang = document.getElementById("set-lang");
+const setClick = document.getElementById("set-click");
+const langModal = document.getElementById("lang-modal");
+const langBtns = document.getElementById("lang-btns");
+const emptyStateEl = document.getElementById("empty-state");
 const btnSave = document.getElementById("btn-save");
 const paletteEl = document.getElementById("palette");
 const hintEl = document.getElementById("hint");
@@ -77,23 +88,49 @@ const tpClose = document.getElementById("tp-close");
 let themeOpen = false;
 
 const hex2 = (i) => i.toString(16).toUpperCase().padStart(2, "0");
-function fillSelect(sel, n, label) {
+
+// 颜色项的文字色(按亮度自动选黑/白,保证色块上的字看得清)
+function textOn(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || "");
+  if (!m) return "";
+  const n = parseInt(m[1], 16);
+  const l = 0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255);
+  return l > 140 ? "#12151a" : "#f5f7fa";
+}
+
+function fillSelect(sel, n, label, colour) {
   sel.innerHTML = "";
   for (let i = 0; i < n; i++) {
     const o = document.createElement("option");
     o.value = String(i);
     o.textContent = label(i);
+    if (colour) {
+      const c = colour(i);
+      if (c) { o.style.background = c; o.style.color = textOn(c); }
+    }
     sel.appendChild(o);
   }
 }
-fillSelect(tpStyle, 17, (i) => `样式 ${hex2(i)}`);
-fillSelect(tpSky, ASSETS.sky.length, (i) => `${hex2(i)} · ${(ASSETS.sky[i] || "").toUpperCase()}`);
-fillSelect(tpCol1, 32, (i) => `${hex2(i)} · ${(ASSETS.colours[i] || "").toUpperCase()}`);
-fillSelect(tpCol2, 32, (i) => `${hex2(i)} · ${(ASSETS.colours[i] || "").toUpperCase()}`);
-fillSelect(tpBg, ASSETS.bg.length,
-  (i) => `${hex2(i)} · ${(ASSETS.bg[i] || "(无)").replace("res/bgSprites/", "")}`);
-fillSelect(tpSbg, ASSETS.sbg.length,
-  (i) => `${hex2(i)} · ${(ASSETS.sbg[i] || "(无)").replace("res/bgSprites/", "")}`);
+
+// 主题下拉:颜色类选项直接用自己的颜色作背景(收起状态也染色)
+function buildThemeSelects() {
+  fillSelect(tpStyle, 17, (i) => T("样式 {x}", { x: hex2(i) }));
+  fillSelect(tpSky, ASSETS.sky.length,
+    (i) => `${hex2(i)} · ${(ASSETS.sky[i] || "").toUpperCase()}`,
+    (i) => ASSETS.sky[i]);
+  fillSelect(tpCol1, 32,
+    (i) => `${hex2(i)} · ${(ASSETS.colours[i] || "").toUpperCase()}`,
+    (i) => ASSETS.colours[i]);
+  fillSelect(tpCol2, 32,
+    (i) => `${hex2(i)} · ${(ASSETS.colours[i] || "").toUpperCase()}`,
+    (i) => ASSETS.colours[i]);
+  fillSelect(tpBg, ASSETS.bg.length,
+    (i) => `${hex2(i)} · ${(ASSETS.bg[i] || T("(无)")).replace("res/bgSprites/", "")}`);
+  fillSelect(tpSbg, ASSETS.sbg.length,
+    (i) => `${hex2(i)} · ${(ASSETS.sbg[i] || T("(无)")).replace("res/bgSprites/", "")}`);
+  syncThemeProps();
+}
+buildThemeSelects();
 
 function syncThemeProps() {
   const lv = currentLevel();
@@ -108,6 +145,16 @@ function syncThemeProps() {
   chipSky.style.background = ASSETS.sky[+tpSky.value] || "#222";
   chipCol1.style.background = ASSETS.colours[+tpCol1.value] || "#222";
   chipCol2.style.background = ASSETS.colours[+tpCol2.value] || "#222";
+  tintSelect(tpSky, ASSETS.sky[+tpSky.value]);
+  tintSelect(tpCol1, ASSETS.colours[+tpCol1.value]);
+  tintSelect(tpCol2, ASSETS.colours[+tpCol2.value]);
+}
+
+// 让收起状态的下拉框也显示当前颜色
+function tintSelect(sel, colour) {
+  if (!colour) { sel.style.background = ""; sel.style.color = ""; return; }
+  sel.style.background = colour;
+  sel.style.color = textOn(colour);
 }
 
 function applyThemeParam(idx, value, max) {
@@ -152,16 +199,127 @@ const hideHelp = () => { helpModal.hidden = true; };
 btnHelp.addEventListener("click", () => openHelp());
 document.getElementById("help-close").addEventListener("click", hideHelp);
 helpModal.addEventListener("mousedown", (e) => { if (e.target === helpModal) hideHelp(); });
-const btnFolderHelp = document.getElementById("btn-folder-help");
-if (btnFolderHelp) btnFolderHelp.addEventListener("click", () => openHelp("help-folder"));
+
+// 空状态里的「加载演示快照 / 点这里」用事件委托(切换语言会重绘 innerHTML)
+emptyStateEl.addEventListener("click", (e) => {
+  if (e.target.closest("#btn-demo")) { loadDemo(); return; }
+  if (e.target.closest("#btn-folder-help")) openHelp("help-folder");
+});
+
+// ---------- P5.12:设置(语言 / 调色板点击选中) ----------
+const SET_CLICK_KEY = "bbt.paletteClick";
+const readClickPref = () => { try { return localStorage.getItem(SET_CLICK_KEY) === "1"; } catch { return false; } };
+
+function openSettings() { settingsModal.hidden = false; }
+const hideSettings = () => { settingsModal.hidden = true; };
+btnSettings.addEventListener("click", () => { openSettings(); });
+document.getElementById("set-close").addEventListener("click", hideSettings);
+settingsModal.addEventListener("mousedown", (e) => { if (e.target === settingsModal) hideSettings(); });
+
+function buildLangOptions() {
+  setLang.innerHTML = "";
+  window.BBTI18N.LANGS.forEach((l) => {
+    const o = document.createElement("option");
+    o.value = l.id;
+    o.textContent = window.BBTI18N.langLabel(l);
+    setLang.appendChild(o);
+  });
+  setLang.value = window.BBTI18N.lang;
+}
+setLang.addEventListener("change", () => { window.BBTI18N.setLang(setLang.value); });
+
+setClick.addEventListener("change", () => {
+  try { localStorage.setItem(SET_CLICK_KEY, setClick.checked ? "1" : "0"); } catch { /* ignore */ }
+  ED.setClickSelect(setClick.checked);
+});
+
+// ---------- P5.12:首次访问语言选择 ----------
+function buildLangButtons() {
+  langBtns.innerHTML = "";
+  window.BBTI18N.LANGS.forEach((l) => {
+    const b = document.createElement("button");
+    b.className = "lang-btn";
+    b.textContent = window.BBTI18N.langLabel(l);
+    b.addEventListener("click", () => {
+      window.BBTI18N.setLang(l.id);
+      langModal.hidden = true;
+      maybeShowFirstHelp();
+    });
+    langBtns.appendChild(b);
+  });
+}
+function maybeShowFirstHelp() {
+  try {
+    if (!localStorage.getItem(HELP_SEEN_KEY)) {
+      openHelp();
+      localStorage.setItem(HELP_SEEN_KEY, "1");
+    }
+  } catch { /* 隐私模式/禁用存储时忽略 */ }
+}
+
+// ---------- P5.12:统计面板(当前关卡) ----------
+let statsOpen = false;
+function escHtml(s) {
+  return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+}
+function updateStats() {
+  if (!statsOpen) return;
+  const lv = currentLevel();
+  if (!lv) { statsOpen = false; statsPanel.hidden = true; return; }
+  const counts = new Map();
+  for (let i = 0; i < lv.grid.length; i++) {
+    const id = lv.grid[i];
+    if (!id) continue;
+    counts.set(id, (counts.get(id) || 0) + 1);
+  }
+  const rows = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0]);
+  const total = rows.reduce((a, r) => a + r[1], 0);
+  let html = `<div class="st-head">${escHtml(T("本关 {total} 格 · {types} 种方块", { total, types: rows.length }))}</div>`;
+  html += `<div class="st-grid">`;
+  for (const [id, n] of rows) {
+    const nm = NAMES[id] || ("0x" + id.toString(16).toUpperCase().padStart(2, "0"));
+    const hex = id.toString(16).toUpperCase().padStart(2, "0");
+    const src = "res/blockSprites/" + (id <= 0xff ? hex : "NOTEXTURE") + ".png";
+    html += `<div class="st-item" title="${escHtml(nm)}"><img src="${src}" alt="">` +
+      `<span class="st-name">${escHtml(nm)}</span><b>${n}</b></div>`;
+  }
+  html += `</div>`;
+  statsPanel.innerHTML = html;
+  const pr = (paletteEl && !paletteEl.hidden) ? paletteEl.getBoundingClientRect() : null;
+  statsPanel.style.top = (pr && pr.height ? Math.round(pr.bottom + 6) : 48) + "px";
+  statsPanel.hidden = false;
+}
+function toggleStats() {
+  statsOpen = !statsOpen;
+  if (statsOpen) updateStats();
+  else statsPanel.hidden = true;
+  btnStats.classList.toggle("active", statsOpen);
+}
+function closeStats() {
+  statsOpen = false;
+  statsPanel.hidden = true;
+  btnStats.classList.remove("active");
+}
+// 编辑改方块时轻量刷新(150ms 合并一次)
+let statsTimer = 0;
+function scheduleStatsUpdate() {
+  if (!statsOpen) return;
+  clearTimeout(statsTimer);
+  statsTimer = setTimeout(updateStats, 150);
+}
+btnStats.addEventListener("click", toggleStats);
 
 // 模式下拉(0-8)
-(ASSETS.gameModes || []).forEach((m, i) => {
-  const o = document.createElement("option");
-  o.value = String(i);
-  o.textContent = `${i} ${m}`;
-  lpMode.appendChild(o);
-});
+function buildModeSelect() {
+  lpMode.innerHTML = "";
+  (ASSETS.gameModes || []).forEach((m, i) => {
+    const o = document.createElement("option");
+    o.value = String(i);
+    o.textContent = `${i} ${T(m)}`;
+    lpMode.appendChild(o);
+  });
+}
+buildModeSelect();
 
 // ---------- 关卡属性栏(P3) ----------
 function setLvProps() {
@@ -175,7 +333,7 @@ function setLvProps() {
   lpMode.value = String(lv.params[0]);
   lpTime.value = String(lv.params[11]);
   const role = F.slotRole(lv.index);
-  lpRole.textContent = `槽 ${lv.index + 1}${role ? " · " + role : ""}`;
+  lpRole.textContent = T("槽 {n}{role}", { n: lv.index + 1, role: role ? " · " + role : "" });
   syncThemeProps();
 }
 
@@ -185,7 +343,7 @@ lpName.addEventListener("change", () => {
   F.setLevelName(e.model, lv, lpName.value);
   markDirty(state.fileIdx);
   buildSidebar(); markActive(); updateInfobar();
-  ED.status(`关卡名 → "${lpName.value.trim() || "(未命名)"}"`);
+  ED.status(T("关卡名 → \"{name}\"", { name: lpName.value.trim() || T("(未命名)") }));
 });
 
 lpMode.addEventListener("change", () => {
@@ -341,11 +499,38 @@ function cubeMargins(style) {
   return m;
 }
 
+// 方块之间的缝:除了把主体撑满格,再在本格铺一层"方块自己的平均色"。
+// 圆角/毛边露出的地方就变成同色系阴影,不再露出天空/背景;深色石块也不会出现浅色网格。
+const fillCache = new Map();
+function cubeFillColour(cv, key) {
+  if (fillCache.has(key)) return fillCache.get(key);
+  let out = "#000";
+  try {
+    const c = cv.getContext("2d", { willReadFrequently: true });
+    const d = c.getImageData(0, 0, cv.width, cv.height).data;
+    let r = 0, g = 0, b = 0, n = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] < 200) continue;
+      r += d[i]; g += d[i + 1]; b += d[i + 2]; n++;
+    }
+    if (n) {
+      const f = 0.72;
+      out = "rgb(" + Math.round(r / n * f) + "," + Math.round(g / n * f) + "," + Math.round(b / n * f) + ")";
+    }
+  } catch { /* ignore */ }
+  fillCache.set(key, out);
+  return out;
+}
+
 // 画一个主题方块(含内容物叠加)。返回 true 表示已画。
 function drawThemeCube(c2, id, lv, sx, sy, cw, chh) {
   if (!lv || !THEME_IDS.has(id)) return false;
-  const cv = tintedCube(lv.params[1], themeColourFor(id, lv));
+  const colour = themeColourFor(id, lv);
+  const cv = tintedCube(lv.params[1], colour);
   if (!cv) return false;
+  // 先铺同色底(只占本格),再画撑满格子的贴图
+  c2.fillStyle = cubeFillColour(cv, lv.params[1] + "|" + colour);
+  c2.fillRect(sx, sy, cw, chh);
   // 按不透明主体撑满格子,让相邻方块接缝闭合;四周毛边溢出到邻居(绘制顺序取后者在上)
   const mg = cubeMargins(lv.params[1]);
   let dx = sx, dy = sy, dw = cw, dh = chh;
@@ -355,7 +540,7 @@ function drawThemeCube(c2, id, lv, sx, sy, cw, chh) {
       dw = cw / kw; dh = chh / kh;
       dx = sx - mg.l * dw; dy = sy - mg.t * dh;
       // 圆角处仍有 1~2px 透出背景,再整体外扩一点让描边互相压住
-      const ex = 0.03;
+      const ex = 0.06;
       dx -= cw * ex / 2; dy -= chh * ex / 2;
       dw *= 1 + ex; dh *= 1 + ex;
     }
@@ -465,7 +650,7 @@ function currentLevel() {
 
 function gameModeName(params) {
   const gm = params ? params[0] : -1;
-  return (gm >= 0 && gm < (ASSETS.gameModes || []).length) ? ASSETS.gameModes[gm] : `?(${gm})`;
+  return (gm >= 0 && gm < (ASSETS.gameModes || []).length) ? T(ASSETS.gameModes[gm]) : `?(${gm})`;
 }
 
 // ---------- 编辑模式(P2) ----------
@@ -477,10 +662,10 @@ function markDirty(fi) {
 function updateSaveBtn() {
   const n = state.entries.filter(e => e.model.dirty && e.handle).length;
   btnSave.hidden = !(state.dirHandle && n > 0);
-  btnSave.textContent = n > 1 ? `💾 保存(${n})` : "💾 保存";
+  btnSave.textContent = n > 1 ? T("💾 保存({n})", { n }) : T("💾 保存");
   btnSave.title = n > 0
-    ? `写回 ${n} 个改动文件(原文件自动备份到 bbt-backups/)`
-    : "没有未保存的改动";
+    ? T("写回 {n} 个改动文件(原文件自动备份到 bbt-backups/)", { n })
+    : T("没有未保存的改动");
 }
 
 async function saveAll() {
@@ -504,9 +689,9 @@ async function saveAll() {
   markActive();
   updateSaveBtn();
   folderStatus.textContent = errs.length
-    ? `已保存 ${ok}/${dirty.length} 个文件`
-    : `已保存 ${ok} 个文件(备份在 bbt-backups/)`;
-  if (errs.length) showError("部分文件保存失败:\n" + errs.join("\n"));
+    ? T("已保存 {ok}/{total} 个文件", { ok, total: dirty.length })
+    : T("已保存 {ok} 个文件(备份在 bbt-backups/)", { ok });
+  if (errs.length) showError(T("部分文件保存失败:\n") + errs.join("\n"));
 }
 
 btnSave.addEventListener("click", saveAll);
@@ -528,8 +713,8 @@ function setSelMode(on) {
     ED.setTool("paint");
   }
   hintEditEl.textContent = state.selMode
-    ? "选择模式:点击单选 · 拖拽框选 · Ctrl+点击 加/减选 · Ctrl+C 复制 · Ctrl+X 剪切 · Ctrl+V 在鼠标处粘贴 · T 返回画笔"
-    : "左键放置 · 右键擦除 · 方向键换方向 · E/Q 换变体 · TAB 吸管 · B 橡皮 · T 选择模式 · Ctrl+C/X/V 复制剪切粘贴 · Ctrl+Z/Y 撤销重做 · 中键平移";
+    ? T("选择模式:点击单选 · 拖拽框选 · Ctrl+点击 加/减选 · Ctrl+C 复制 · Ctrl+X 剪切 · Ctrl+V 在鼠标处粘贴 · T 返回画笔")
+    : T("左键放置 · 右键擦除 · 方向键换方向 · E/Q 换变体 · TAB 吸管 · B 橡皮 · T 选择模式 · Ctrl+C/X/V 复制剪切粘贴 · Ctrl+Z/Y 撤销重做 · 中键平移");
   scheduleRender();
 }
 
@@ -553,8 +738,8 @@ function commitSelRect() {
       state.sel.add(selKey(c, r));
   const added = state.sel.size - before;
   ED.status(added > 0
-    ? `框选新增 ${added} 格,共选 ${state.sel.size} 格(Ctrl+C 复制)`
-    : `选区未变化(共 ${state.sel.size} 格)`);
+    ? T("框选新增 {added} 格,共选 {n} 格(Ctrl+C 复制)", { added, n: state.sel.size })
+    : T("选区未变化(共 {n} 格)", { n: state.sel.size }));
   scheduleRender();
 }
 
@@ -564,7 +749,9 @@ function toggleSelCell(c, r, additive) {
   const had = state.sel.has(k);
   if (had) state.sel.delete(k);
   else state.sel.add(k);
-  ED.status(`${had ? "取消" : "选中"} (${c}, ${r}),当前共选 ${state.sel.size} 格`);
+  ED.status(T("{action} ({c}, {r}),当前共选 {n} 格", {
+    action: had ? T("取消选择") : T("选中"), c, r, n: state.sel.size,
+  }));
   scheduleRender();
 }
 
@@ -572,7 +759,7 @@ function toggleSelCell(c, r, additive) {
 function copySelection(cut) {
   const lv = currentLevel();
   if (!lv) return;
-  if (!state.sel.size) { ED.status("先用选择模式选中方块(按 T)"); return; }
+  if (!state.sel.size) { ED.status(T("先用选择模式选中方块(按 T)")); return; }
   let c0 = Infinity, r0 = Infinity, c1 = -Infinity, r1 = -Infinity;
   for (const k of state.sel) {
     const c = selC(k), r = selR(k);
@@ -585,7 +772,7 @@ function copySelection(cut) {
       const id = lv.grid[r * lv.w + c];
       if (id) cells.push({ dc: c - c0, dr: r - r0, id });
     }
-  if (!cells.length) { ED.status("选区内没有方块"); return; }
+  if (!cells.length) { ED.status(T("选区内没有方块")); return; }
   state.clip = { w: c1 - c0 + 1, h: r1 - r0 + 1, cells };
 
   if (cut) {
@@ -599,14 +786,14 @@ function copySelection(cut) {
     ED.endStroke(state.fileIdx, state.levelIdx);
     if (n) { markDirty(state.fileIdx); bumpGrid(); scheduleRender(); }
   }
-  ED.status(`${cut ? "剪切" : "复制"} ${cells.length} 格,到空地 Ctrl+V 粘贴`);
+  ED.status(T("{action} {n} 格,到空地 Ctrl+V 粘贴", { action: cut ? T("剪切") : T("复制"), n: cells.length }));
 }
 
 // 粘贴:以悬停格为剪贴区左上角;与已有方块重叠时先弹确认
 async function pasteClipboard() {
   const lv = currentLevel();
-  if (!state.clip) { ED.status("剪贴板是空的(先框选并 Ctrl+C)"); return; }
-  if (!state.hover) { ED.status("把鼠标移到地图上再粘贴"); return; }
+  if (!state.clip) { ED.status(T("剪贴板是空的(先框选并 Ctrl+C)")); return; }
+  if (!state.hover) { ED.status(T("把鼠标移到地图上再粘贴")); return; }
   const { w, h, cells } = state.clip;
   const c0 = state.hover.c, r0 = state.hover.r;
 
@@ -618,7 +805,7 @@ async function pasteClipboard() {
     // P5.1:旗帜格(grid=0 但被上方检查点旗帜占用)也计入重叠
     if (lv.grid[r * lv.w + c] || (ED.flagOwnerAt && ED.flagOwnerAt(lv, c, r))) overlap++;
   }
-  if (!cells.length - oob) { ED.status("粘贴位置超出地图"); return; }
+  if (!cells.length - oob) { ED.status(T("粘贴位置超出地图")); return; }
 
   const doPaste = () => {
     ED.beginStroke(state.fileIdx, state.levelIdx);
@@ -634,16 +821,16 @@ async function pasteClipboard() {
     bumpGrid();
     // 粘贴结果成为新选区,方便连续移动
     state.sel = new Set(pasted);
-    ED.status(`已粘贴 ${pasted.length} 格`);
+    ED.status(T("已粘贴 {n} 格", { n: pasted.length }));
     scheduleRender();
   };
 
   if (overlap > 0) {
     const yes = await askConfirm(
-      `粘贴区域与地图已有方块重叠 ${overlap} 格` +
-      (oob ? `(另有 ${oob} 格超出地图边界,将被忽略)` : "") +
-      ",是否覆盖?");
-    if (!yes) { ED.status("已取消粘贴"); return; }
+      T("粘贴区域与地图已有方块重叠 {n} 格", { n: overlap }) +
+      (oob ? T("(另有 {n} 格超出地图边界,将被忽略)", { n: oob }) : "") +
+      T(",是否覆盖?"));
+    if (!yes) { ED.status(T("已取消粘贴")); return; }
   }
   doPaste();
 }
@@ -678,12 +865,13 @@ function setEditMode(on) {
   hintEl.hidden = state.edit;
   hintEditEl.hidden = !state.edit;
   btnEdit.classList.toggle("active", state.edit);
-  btnEdit.textContent = state.edit ? "✏️ 编辑中" : "✏️ 编辑";
+  btnEdit.textContent = state.edit ? T("✏️ 编辑中") : T("✏️ 编辑");
   canvas.classList.toggle("editing", state.edit);
   document.getElementById("stage").classList.toggle("editing", state.edit);
   if (!state.edit && state.selMode) setSelMode(false);
   updateUndoBtns();
   if (currentLevel()) fitView();
+  updateStats();
   scheduleRender();
 }
 
@@ -713,8 +901,13 @@ ED.bind(() => currentLevel(), {
 function buildSidebar() {
   fileList.innerHTML = "";
   const total = state.entries.reduce((a, e) => a + usedLevels(e.model).length, 0);
+  const folderName = state.demo ? T("演示快照") : state.folderName;
   statsEl.textContent = state.entries.length
-    ? `${state.entries.length} 个文件 · ${total} 个关卡${state.folderName ? ` · ${state.folderName}` : ""}`
+    ? T("{files} 个文件 · {levels} 个关卡{folder}", {
+        files: state.entries.length,
+        levels: total,
+        folder: folderName ? ` · ${folderName}` : "",
+      })
     : "";
 
   state.entries.forEach((e, fi) => {
@@ -725,12 +918,12 @@ function buildSidebar() {
     const sum = document.createElement("summary");
     const label = document.createElement("span");
     label.textContent = fileLabel(e);
-    sum.title = `文件:${e.name}`;
+    sum.title = T("文件:{name}", { name: e.name });
     const count = document.createElement("span");
     count.className = "count";
     const warn = (!magicOk(e.model) || e.model.warnings.length) ? " ⚠" : "";
     const dirty = e.model.dirty ? "● " : "";
-    count.textContent = dirty + usedLevels(e.model).length + " 关" + warn;
+    count.textContent = dirty + usedLevels(e.model).length + T(" 关") + warn;
     sum.append(label, count);
     det.appendChild(sum);
 
@@ -742,20 +935,23 @@ function buildSidebar() {
       const nm = levelName(e.model, lv);
       const txt = document.createElement("span");
       txt.className = "item-txt";
-      txt.textContent = nm ? `${li + 1}. ${nm}` : `${li + 1}. (未命名) ${lv.w}×${lv.h}`;
+      txt.textContent = nm
+        ? `${li + 1}. ${nm}`
+        : T("{n}. (未命名) {w}×{h}", { n: li + 1, w: lv.w, h: lv.h });
       item.appendChild(txt);
-      item.title = `关卡槽 ${lv.index + 1} · ${lv.w}×${lv.h} · 模式:${gameModeName(lv.params)}` +
-        (F.slotRole(lv.index) ? ` · ${F.slotRole(lv.index)}` : "");
+      item.title = T("关卡槽 {slot} · {w}×{h} · 模式:{mode}", {
+        slot: lv.index + 1, w: lv.w, h: lv.h, mode: gameModeName(lv.params),
+      }) + (F.slotRole(lv.index) ? ` · ${F.slotRole(lv.index)}` : "");
       item.addEventListener("click", () => loadLevel(fi, li));
       // 关卡操作:重命名 / 删除(P3)
       if (state.writable) {
         const acts = document.createElement("span");
         acts.className = "item-acts";
         const ren = document.createElement("button");
-        ren.textContent = "✏"; ren.title = "重命名关卡";
+        ren.textContent = "✏"; ren.title = T("重命名关卡");
         ren.addEventListener("click", (ev) => { ev.stopPropagation(); renameLevel(e, fi, lv); });
         const del = document.createElement("button");
-        del.textContent = "🗑"; del.title = "删除关卡";
+        del.textContent = "🗑"; del.title = T("删除关卡");
         del.addEventListener("click", (ev) => { ev.stopPropagation(); deleteLevel(e, fi, lv, li); });
         acts.append(ren, del);
         item.appendChild(acts);
@@ -768,9 +964,9 @@ function buildSidebar() {
       const addRow = document.createElement("div");
       addRow.className = "file-actions";
       const addBtn = document.createElement("button");
-      addBtn.textContent = "＋ 加关";
+      addBtn.textContent = T("＋ 加关");
       addBtn.disabled = usedLevels(e.model).length >= 15;
-      addBtn.title = addBtn.disabled ? "已达 15 关上限" : "新增一个空白关卡";
+      addBtn.title = addBtn.disabled ? T("已达 15 关上限") : T("新增一个空白关卡");
       addBtn.addEventListener("click", () => addLevelTo(e, fi));
       addRow.appendChild(addBtn);
       det.appendChild(addRow);
@@ -798,7 +994,7 @@ function markActive() {
 // ---------- 关卡管理(P3):重命名 / 删除 / 加关 / 新建文件 ----------
 function renameLevel(e, fi, lv) {
   const cur = F.getLevelName(e.model, lv);
-  const v = window.prompt(`关卡名(≤15 字符):`, cur);
+  const v = window.prompt(T("关卡名(≤15 字符):"), cur);
   if (v === null) return;
   F.setLevelName(e.model, lv, v);
   markDirty(fi);
@@ -807,7 +1003,9 @@ function renameLevel(e, fi, lv) {
 
 async function deleteLevel(e, fi, lv, li) {
   const nm = levelName(e.model, lv) || `(${li + 1})`;
-  const yes = await askConfirm(`删除关卡「${nm}」?(槽 ${lv.index + 1},可保存前用文件级备份恢复)`);
+  const yes = await askConfirm(T("删除关卡「{name}」?(槽 {slot},可保存前用文件级备份恢复)", {
+    name: nm, slot: lv.index + 1,
+  }));
   if (!yes) return;
   F.removeLevel(e.model, lv);
   markDirty(fi);
@@ -857,7 +1055,7 @@ bindSize(nlHR, nlHN);
 function askNewLevel(opts) {
   const o = opts || {};
   return new Promise((resolve) => {
-    nlTitle.textContent = o.title || "新建关卡";
+    nlTitle.textContent = o.title || T("新建关卡");
     nlFileRow.hidden = !o.withFileName;
     nlFile.value = o.defFile || "";
     nlName.value = o.defName || "";
@@ -884,24 +1082,26 @@ function askNewLevel(opts) {
 }
 
 function addLevelTo(e, fi) {
-  askNewLevel({ title: "新建关卡(加入当前文件)", defName: "", w: 30, h: 20 }).then((r) => {
+  askNewLevel({ title: T("新建关卡(加入当前文件)"), defName: "", w: 30, h: 20 }).then((r) => {
     if (!r) return;
     const slot = F.addLevel(e.model, { w: r.w, h: r.h, name: r.name || undefined });
-    if (!slot) { ED.status("该文件已达 15 关上限"); return; }
+    if (!slot) { ED.status(T("该文件已达 15 关上限")); return; }
     markDirty(fi);
     buildSidebar(); markActive();
     const n = usedLevels(e.model).length;
     loadLevel(fi, n - 1);
-    ED.status(`已加关「${r.name || "(未命名)"}」(槽 ${slot.index + 1},${r.w}×${r.h})`);
+    ED.status(T("已加关「{name}」(槽 {slot},{w}×{h})", {
+      name: r.name || T("(未命名)"), slot: slot.index + 1, w: r.w, h: r.h,
+    }));
   });
 }
 
 async function newFile() {
   if (!state.dirHandle) return;
-  const r = await askNewLevel({ title: "新建地图文件", withFileName: true, defFile: "New Map", defName: "", w: 30, h: 20 });
+  const r = await askNewLevel({ title: T("新建地图文件"), withFileName: true, defFile: "New Map", defName: "", w: 30, h: 20 });
   if (!r) return;
   const fname = (r.fileName || "").trim();
-  if (!fname) { ED.status("文件名不能为空"); return; }
+  if (!fname) { ED.status(T("文件名不能为空")); return; }
   try {
     const bytes = F.createNewFile({ fileName: fname, w: r.w, h: r.h });
     const fh = await state.dirHandle.getFileHandle(fname, { create: true });
@@ -910,14 +1110,16 @@ async function newFile() {
     await w.close();
     // 有未保存改动时先确认,再重扫目录
     const dirtyN = state.entries.filter(en => en.model.dirty).length;
-    if (dirtyN && !(await askConfirm(`有 ${dirtyN} 个文件未保存,重扫目录会丢弃这些改动。继续?`))) {
-      ED.status(`已创建「${fname}」(未重扫,改动保留)`);
+    if (dirtyN && !(await askConfirm(T("有 {n} 个文件未保存,重扫目录会丢弃这些改动。继续?", { n: dirtyN })))) {
+      ED.status(T("已创建「{name}」(未重扫,改动保留)", { name: fname }));
       return;
     }
     await connectDir(state.dirHandle, state.folderName);
-    ED.status(`已新建「${fname}」(${r.w}×${r.h}${r.name ? ",关卡名 " + r.name : ""})`);
+    ED.status(T("已新建「{name}」({w}×{h}{level})", {
+      name: fname, w: r.w, h: r.h, level: r.name ? T(",关卡名 {name}", { name: r.name }) : "",
+    }));
   } catch (err) {
-    showError("新建文件失败:" + (err && err.message ? err.message : err));
+    showError(T("新建文件失败:") + (err && err.message ? err.message : err));
   }
 }
 
@@ -992,7 +1194,7 @@ const mapCache = {
 mapCache.ctx = mapCache.canvas.getContext("2d");
 
 let gridVersion = 0;      // 全局:任何影响像素的改动都递增
-function bumpGrid() { gridVersion++; }
+function bumpGrid() { gridVersion++; scheduleStatsUpdate(); }
 
 function invalidateMapCache() { bumpGrid(); }
 
@@ -1355,11 +1557,11 @@ canvas.addEventListener("mousemove", (e) => {
   if (state.hover) {
     const lv = currentLevel();
     const id = lv.grid[state.hover.r * lv.w + state.hover.c];
-    const name = NAMES[id] || (id === 0 ? "Air" : `未知方块 (${id})`);
+    const name = NAMES[id] || (id === 0 ? "Air" : T("未知方块 ({id})", { id }));
     let extra = "";
     if (state.edit) {
       const fam = window.BBTBlocks.FAMILY_OF[id];
-      extra = fam ? ` · 方向族 ${fam}` : "";
+      extra = fam ? T(" · 方向族 {fam}", { fam }) : "";
     }
     tooltip.style.display = "block";
     tooltip.style.left = (e.clientX + 14) + "px";
@@ -1382,11 +1584,17 @@ canvas.addEventListener("mouseleave", () => {
 const DIR_BY_KEY = { ArrowUp: "up", ArrowRight: "right", ArrowDown: "down", ArrowLeft: "left" };
 
 window.addEventListener("keydown", (e) => {
-  // P5.4:说明窗打开时 ESC 关闭,其余按键不透传给编辑器
+  // 语言选择 / 设置 / 说明:打开时 ESC 关闭,其余按键不透传给编辑器
+  if (!langModal.hidden) return;
+  if (!settingsModal.hidden) {
+    if (e.key === "Escape") { e.preventDefault(); hideSettings(); }
+    return;
+  }
   if (!helpModal.hidden) {
     if (e.key === "Escape") { e.preventDefault(); hideHelp(); }
     return;
   }
+  if (e.key === "Escape" && statsOpen) { e.preventDefault(); closeStats(); return; }
   if (!state.entries.length) return;
 
   // ---- 编辑模式按键 ----
@@ -1472,10 +1680,18 @@ function updateInfobar() {
   if (!lv) { infobar.hidden = true; return; }
   const nm = levelName(e.model, lv);
 
-  let info = `${fileLabel(e)} — ${nm ? nm : "(未命名)"}(${state.levelIdx + 1}/${lvs.length}) — ${lv.w}×${lv.h} — 模式:${gameModeName(lv.params)}`;
+  let info = T("{file} — {name}({index}/{total}) — {w}×{h} — 模式:{mode}", {
+    file: fileLabel(e),
+    name: nm || T("(未命名)"),
+    index: state.levelIdx + 1,
+    total: lvs.length,
+    w: lv.w,
+    h: lv.h,
+    mode: gameModeName(lv.params),
+  });
   const tl = lv.params[11];
-  if (tl > 0 && tl < 254) info += ` — 限时 ${tl}s`;
-  if (!magicOk(e.model)) info += "  ⚠ 魔数损坏";
+  if (tl > 0 && tl < 254) info += T(" — 限时 {n}s", { n: tl });
+  if (!magicOk(e.model)) info += T("  ⚠ 魔数损坏");
   infobar.hidden = false;
   infobar.textContent = info;
 }
@@ -1509,6 +1725,7 @@ function loadLevel(fi, li) {
 
   fitView();
   updateUndoBtns();
+  updateStats();
 }
 
 // ---------- 数据装载 ----------
@@ -1529,36 +1746,39 @@ function setEntries(entries, folderName, demo, dirHandle) {
   if (!entries.length) {
     statsEl.textContent = "";
     state.fileIdx = state.levelIdx = -1;
-    folderStatus.textContent = "未找到地图文件";
+    folderStatus.textContent = T("未找到地图文件");
     btnEdit.hidden = true;
+    btnStats.hidden = true;
+    closeStats();
     updateSaveBtn();
     return;
   }
 
   buildSidebar();
   modeBadge.hidden = false;
-  modeBadge.textContent = state.writable ? "✏️ 可编辑" : "🔒 只读";
+  modeBadge.textContent = state.writable ? T("✏️ 可编辑") : T("🔒 只读");
   btnEdit.hidden = !state.writable;
+  btnStats.hidden = false;
   updateSaveBtn();
   loadLevel(0, 0);
   if (autoEditRequested && state.writable) setEditMode(true);
 }
 
 async function connectDir(dir, folderName) {
-  folderStatus.textContent = "扫描中…";
+  folderStatus.textContent = T("扫描中…");
   try {
     const entries = await window.BBTStore.scanDirectory(dir);
     setEntries(entries, folderName, false, dir);
-    folderStatus.textContent = `📁 ${folderName}(${entries.length} 个文件)`;
+    folderStatus.textContent = T("📁 {name}({n} 个文件)", { name: folderName, n: entries.length });
     btnReauth.hidden = true;
   } catch (err) {
-    folderStatus.textContent = "扫描失败";
-    showError("扫描文件夹失败:" + (err && err.message ? err.message : err));
+    folderStatus.textContent = T("扫描失败");
+    showError(T("扫描文件夹失败:") + (err && err.message ? err.message : err));
   }
 }
 
 async function loadDemo() {
-  folderStatus.textContent = "加载演示快照…";
+  folderStatus.textContent = T("加载演示快照…");
   try {
     const idx = await (await fetch("demo/index.json?v=" + (window.BBT_VER || ""))).json();
     const entries = [];
@@ -1568,7 +1788,7 @@ async function loadDemo() {
       if (model.ok) entries.push({ name: f.name, handle: null, size: buf.byteLength, model });
     }
     entries.sort((a, b) => a.name.localeCompare(b.name, "zh-CN"));
-    setEntries(entries, "演示快照", true);
+    setEntries(entries, "", true);
     // &fn=<文件名>&l=<关卡序> → 直接定位某关(无头截图用)
     const q = new URLSearchParams(location.search);
     const fn = q.get("fn");
@@ -1580,10 +1800,10 @@ async function loadDemo() {
         loadLevel(fi, li);
       }
     }
-    folderStatus.textContent = `演示快照(${entries.length} 个文件)`;
+    folderStatus.textContent = T("演示快照({n} 个文件)", { n: entries.length });
   } catch (err) {
-    folderStatus.textContent = "演示快照加载失败";
-    showError("演示快照加载失败(需通过本地服务器打开,或改选文件夹):\n" +
+    folderStatus.textContent = T("演示快照加载失败");
+    showError(T("演示快照加载失败(需通过本地服务器打开,或改选文件夹):\n") +
       (err && err.message ? err.message : err));
   }
 }
@@ -1591,7 +1811,7 @@ async function loadDemo() {
 // ---------- 文件夹控件事件 ----------
 btnPick.addEventListener("click", async () => {
   if (!window.BBTStore.hasFSAccess()) {
-    showError("此浏览器不支持 File System Access API。\n请使用 Edge/Chrome 打开,或加载演示快照。");
+    showError(T("此浏览器不支持 File System Access API。\n请使用 Edge/Chrome 打开,或加载演示快照。"));
     return;
   }
   try {
@@ -1603,25 +1823,23 @@ btnPick.addEventListener("click", async () => {
     // Chrome/Edge 对 C:\、C:\Windows、Program Files、AppData 等位置直接拒绝
     if ((err && err.name === "SecurityError") || /system files|contains system|系统/i.test(msg)) {
       showError(
-        "浏览器不允许访问这个位置(它被视为系统文件夹)。请这样做:\n" +
-        "1) 别选 remote 的上一级,直接选中 remote 文件夹本身;\n" +
-        "2) 或把 remote 文件夹拖进本页面(拖放不受此限制);\n" +
-        "3) 或把 remote 复制到「文档」等普通位置,改完再复制回去。\n" +
-        "详见右上角「❓ 说明」→ 找不到存档文件夹。"
+        T("浏览器不允许访问这个位置(它被视为系统文件夹)。请这样做:\n") +
+        T("1) 别选 remote 的上一级,直接选中 remote 文件夹本身;\n") +
+        T("2) 或把 remote 文件夹拖进本页面(拖放不受此限制);\n") +
+        T("3) 或把 remote 复制到「文档」等普通位置,改完再复制回去。\n") +
+        T("详见右上角「❓ 说明」→ 找不到存档文件夹。")
       );
       return;
     }
-    showError("打开文件夹失败:" + msg);
+    showError(T("打开文件夹失败:") + msg);
   }
 });
 
 btnReauth.addEventListener("click", async () => {
   const dir = await window.BBTStore.requestSavedFolderPermission();
   if (dir) await connectDir(dir, dir.name);
-  else folderStatus.textContent = "授权被拒绝";
+  else folderStatus.textContent = T("授权被拒绝");
 });
-
-btnDemo.addEventListener("click", loadDemo);
 
 btnEdit.addEventListener("click", () => setEditMode(!state.edit));
 
@@ -1659,27 +1877,61 @@ window.addEventListener("drop", async (e) => {
     if (res.dir) {
       await connectDir(res.dir, res.dir.name);
     } else if (res.files && res.files.length) {
-      setEntries(res.files, "拖放的文件", false);   // 无句柄 → 只读
-      folderStatus.textContent = `拖放的文件(${res.files.length} 个,只读)`;
+      setEntries(res.files, T("拖放的文件"), false);   // 无句柄 → 只读
+      folderStatus.textContent = T("拖放的文件({n} 个,只读)", { n: res.files.length });
     } else if (res.error) {
       showError(
-        "这个文件夹被浏览器拦下了(它位于系统目录,如 Program Files / AppData)。\n" +
-        "请把 remote 复制到「文档」等普通位置再拖入,或先复制出来改完再复制回去。\n" +
-        "详见右上角「❓ 说明」→ 找不到存档文件夹。"
+        T("这个文件夹被浏览器拦下了(它位于系统目录,如 Program Files / AppData)。\n") +
+        T("请把 remote 复制到「文档」等普通位置再拖入,或先复制出来改完再复制回去。\n") +
+        T("详见右上角「❓ 说明」→ 找不到存档文件夹。")
       );
     }
   } catch (err) {
-    showError("拖放处理失败:" + (err && err.message ? err.message : err));
+    showError(T("拖放处理失败:") + (err && err.message ? err.message : err));
   }
 });
 
 // ---------- 窗口 ----------
-window.addEventListener("resize", scheduleRender);
+window.addEventListener("resize", () => {
+  if (statsOpen) updateStats();
+  scheduleRender();
+});
 
 // ---------- 启动 ----------
 (async () => {
+  // 设置:语言下拉 + 调色板点击选中(先应用再建调色板)
+  buildLangOptions();
+  buildLangButtons();
+  setClick.checked = readClickPref();
+  ED.setClickSelect(setClick.checked);
+
   // 调色板(常驻 DOM,编辑模式才显示)
   ED.buildPalette(paletteEl);
+
+  // 切换语言:重绘所有动态文案(不动未保存的改动)
+  window.BBTI18N.onChange(() => {
+    buildThemeSelects();
+    buildModeSelect();
+    buildLangOptions();
+    buildLangButtons();
+    setLang.value = window.BBTI18N.lang;
+    if (!state.entries.length) {
+      // 空状态/欢迎语由 applyStatic 负责,这里只要侧栏统计
+      statsEl.textContent = "";
+    } else {
+      buildSidebar();
+      markActive();
+      updateInfobar();
+      setLvProps();
+      modeBadge.textContent = state.writable ? T("✏️ 可编辑") : T("🔒 只读");
+      if (state.demo) folderStatus.textContent = T("演示快照({n} 个文件)", { n: state.entries.length });
+    }
+    ED.refreshLang();
+    updateSaveBtn();
+    btnEdit.textContent = state.edit ? T("✏️ 编辑中") : T("✏️ 编辑");
+    updateStats();
+    scheduleRender();
+  });
 
   // URL 参数 ?demo=1 → 自动加载演示快照(无头测试/离线预览);&edit=1 → 自动进编辑模式
   const params = new URLSearchParams(location.search);
@@ -1688,18 +1940,17 @@ window.addEventListener("resize", scheduleRender);
     loadDemo();
     // &nl=1 → 自动弹出新建关卡设置(无头截图用)
     if (params.get("nl") === "1") {
-      setTimeout(() => askNewLevel({ title: "新建地图文件", withFileName: true, defFile: "New Map", w: 30, h: 20 }), 300);
+      setTimeout(() => askNewLevel({ title: T("新建地图文件"), withFileName: true, defFile: "New Map", w: 30, h: 20 }), 300);
     }
     return;
   }
 
-  // 首次访问:自动打开一次说明(记在 localStorage,之后只在点 ❓ 时打开)
-  try {
-    if (!localStorage.getItem(HELP_SEEN_KEY)) {
-      openHelp();
-      localStorage.setItem(HELP_SEEN_KEY, "1");
-    }
-  } catch { /* 隐私模式/禁用存储时忽略 */ }
+  // 首次访问:先选语言,选完再弹说明(两者不叠加)
+  if (!window.BBTI18N.hasStoredLang()) {
+    langModal.hidden = false;
+  } else {
+    maybeShowFirstHelp();
+  }
 
   // 恢复上次记住的文件夹
   if (window.BBTStore.hasFSAccess()) {
@@ -1709,7 +1960,7 @@ window.addEventListener("resize", scheduleRender);
       return;
     }
     if (dir && permission === "prompt") {
-      folderStatus.textContent = "上次使用的文件夹需要重新授权";
+      folderStatus.textContent = T("上次使用的文件夹需要重新授权");
       btnReauth.hidden = false;
     }
   }
