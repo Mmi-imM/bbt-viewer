@@ -54,7 +54,7 @@ JoshuaBragg 每关头部 16 字节为 `[?] [w] [h] [gameMode] [blockStyle] [sky]
 
 | 偏移 | 字段 | 范围(其校验代码) | 备注 |
 |---|---|---|---|
-| +7 | gameMode | 0–8 | **语义待游戏内确认**:存档中仅 easy/momentummonster/new world 的第 10–14 关为 7,其余全 0 |
+| +7 | gameMode | 0–8 | **已证实含义**(JoshuaBragg table.html GAME MODE 表):0=Normal/Gem、1=Colour the World、2=Grab the Gold、3=Soul Snatcher、4=King of the Hill、5=Muckle、6=Capture the Horse、**7=Time Challenge(限时挑战)**、8=Ball Game。存档中 easy/momentummonster/new world 的第 10–14 关均为 7 = 游戏标记的限时挑战关 ✓ |
 | +8 | blockStyle | 0–16 | |
 | +9 | skyColour | 0–29 | 查看器已按此渲染天空色 ✓ |
 | +10 | bgStyle | 0–22 | |
@@ -68,13 +68,13 @@ JoshuaBragg 每关头部 16 字节为 `[?] [w] [h] [gameMode] [blockStyle] [sky]
 | +18 | **timeLimit** | 0–255 | **已证实**:60 为最常见默认值(64/102 关),另有 15/45/75/254 等;254/255 疑为"无限制" |
 | +19 | reserved | — | 存档中恒 0 |
 
-— gameMode(+7)的确切含义(Boss 关/限时关标记?)需 P0 游戏内核对;timeLimit 与游戏内倒计时直接对应,可一并验证。
+— gameMode(+7)与 timeLimit(+18)均已由 JoshuaBragg 资源表/数据分布证实;仅需 P0 游戏内顺带核对倒计时与模式表现一致。
 
 ### 方块 ID(0x00–0xE5 共 230 个,名称表已提取)
 
 - **方向 = 不同 ID**:Conveyor 左/右(10/11)、Laser 四向(23–26)、Fan 四向(27/29/2B/2D)、Spike/Rail/Teleporter/Transition 各 ×2 变体
 - **状态变体**:Fan "Activated" 双态(28/2A/2C/2E)等 → 编辑器"EQ 切换"= ID 家族内切换
-- **E6–FF(26 个)**:有贴图无名称,疑似 CE 隐藏状态(如激光发动)→ P0 逐个比对贴图后列入"特殊方块"分类
+- **E6–FF(26 个)**:有贴图文件无名称。已核实 JoshuaBragg 仓库中这 26 张 PNG **全为透明占位图**(非真实美术),真实外观在游戏本体 `GameData\AnimFiles\*.baf`(zlib+DDS)内 → 编辑器暂以"隐藏方块 0xE6–0xFF"占位呈现,真实贴图/语义留待从游戏 .baf 提取或游戏内 CE 比对
 - 全部存档实际使用到的最大 ID = 0xCE;E6+ 未出现过
 
 ### 游戏内规则(校验依据)

@@ -202,8 +202,11 @@
     raw[3] = usedCount;
 
     // 名字槽(16 个全部重写;读/写无损保证往返一致)
+    // 槽 0 = 文件/组合名:若模型带 fileName 则以其为准
+    const names = model.names.slice();
+    if (model.fileName != null) names[0] = model.fileName;
     for (let i = 0; i < NAME_AREA_SLOTS; i++) {
-      writeNameAt(raw, 0x18 + i * NAME_SLOT_SIZE, model.names[i] || "");
+      writeNameAt(raw, 0x18 + i * NAME_SLOT_SIZE, names[i] || "");
     }
 
     // 关卡槽
