@@ -305,9 +305,6 @@ details.file-group > summary .count {
 }
 .tp-note { margin-top: 7px; color: #8f99a6; font-size: 11px; }
 
-/* 舞台边框开关 */
-#btn-stage.on { background: #3a2f14; border-color: #6b5424; color: #f0c33c; }
-
 #sidebar-footer {
   padding: 10px 16px;
   font-size: 11px;

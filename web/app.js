@@ -73,7 +73,6 @@ const chipCol1 = document.getElementById("tp-chip-col1");
 const chipCol2 = document.getElementById("tp-chip-col2");
 const lpTheme = document.getElementById("lp-theme");
 const tpClose = document.getElementById("tp-close");
-const btnStage = document.getElementById("btn-stage");
 
 let themeOpen = false;
 
@@ -134,29 +133,6 @@ lpTheme.addEventListener("click", () => {
   tpEl.hidden = !(themeOpen && !lvPropsEl.hidden);
 });
 tpClose.addEventListener("click", () => { themeOpen = false; tpEl.hidden = true; });
-
-// 舞台边框开关(默认开;偏好存 localStorage,?stage=0/1 可强制)
-let showStage = true;
-try {
-  const v = localStorage.getItem("bbt.stage");
-  if (v !== null) showStage = v !== "0";
-} catch { /* 无痕模式忽略 */ }
-{
-  const q = new URLSearchParams(location.search).get("stage");
-  if (q === "0") showStage = false;
-  else if (q === "1") showStage = true;
-}
-function syncStageBtn() {
-  btnStage.classList.toggle("on", showStage);
-  btnStage.textContent = showStage ? "🎭 舞台" : "🎭 舞台(关)";
-}
-syncStageBtn();
-btnStage.addEventListener("click", () => {
-  showStage = !showStage;
-  try { localStorage.setItem("bbt.stage", showStage ? "1" : "0"); } catch { /* ignore */ }
-  syncStageBtn();
-  fitView();
-});
 
 
 // ---------- P5.4:说明窗 ----------
@@ -247,134 +223,6 @@ function getBg(path) {
   s.img.onerror = () => { s.state = "fail"; };
   s.img.src = path;
   return s;
-}
-
-// ---------- P5.9 舞台边框(剧场装饰,屏幕空间固定) ----------
-const stageCache = new Map();    // name -> {img, img2, state}
-// 游戏内的幕布是被舞台灯打亮的纯正红;提取出来的贴图偏灰红,这里压掉 G/B 让红色纯起来。
-// 金色流苏等黄橙色(r≈g)不受影响。
-function redifyCanvas(img) {
-  const cv = document.createElement("canvas");
-  cv.width = img.naturalWidth; cv.height = img.naturalHeight;
-  const c = cv.getContext("2d");
-  c.drawImage(img, 0, 0);
-  try {
-    const d = c.getImageData(0, 0, cv.width, cv.height);
-    const a = d.data;
-    for (let i = 0; i < a.length; i += 4) {
-      if (!a[i + 3]) continue;
-      const r = a[i], g = a[i + 1], b = a[i + 2];
-      if (r > g * 1.6 && r > b * 1.6) {
-        a[i] = Math.min(255, Math.round(r * 1.12));
-        a[i + 1] = Math.round(g * 0.14);
-        a[i + 2] = Math.round(b * 0.14);
-      }
-    }
-    c.putImageData(d, 0, 0);
-  } catch { /* file:// 下取不到像素时退回原图 */ }
-  return cv;
-}
-
-function getStage(name) {
-  let s = stageCache.get(name);
-  if (s) return s;
-  s = { img: new Image(), img2: null, state: "loading" };
-  stageCache.set(name, s);
-  s.img.onload = () => {
-    s.state = "ok";
-    if (name === "valance" || name === "side") s.img2 = redifyCanvas(s.img);
-    scheduleRender();
-  };
-  s.img.onerror = () => { s.state = "fail"; scheduleRender(); };
-  s.img.src = "res/stage/" + name + ".png";
-  return s;
-}
-
-// 舞台边框占用的屏幕边距(比例取自游戏内截图:左右 8.2%/6.8%,上 9%,下 19%)
-function stagePad(rect) {
-  if (!showStage) return { l: 0, r: 0, t: 0, b: 0 };
-  return {
-    l: Math.round(rect.width * 0.082),
-    r: Math.round(rect.width * 0.068),
-    t: Math.round(rect.height * 0.090),
-    b: Math.round(rect.height * 0.190),
-  };
-}
-
-// 画幕布 / 石柱 / 脚灯 / 观众(始终贴在视口四周,与关卡缩放无关)
-function drawStageFrame(c2, rect) {
-  if (!showStage) return;
-  const W = rect.width, H = rect.height;
-  const sp = stagePad(rect);
-  const innerB = H - sp.b;
-
-  const pillar = getStage("pillar"), side = getStage("side");
-  const valance = getStage("valance"), lamp = getStage("lamp"), crowd = getStage("crowd");
-
-  // 1) 侧幕红布:先铺满左右两侧整条(石柱随后压在靠外的一半)
-  if (side.state === "ok") {
-    const simg = side.img2 || side.img;
-    if (sp.l > 0) c2.drawImage(simg, 0, 0, sp.l, H);
-    if (sp.r > 0) c2.drawImage(simg, W - sp.r, 0, sp.r, H);
-  }
-
-  // 2) 石柱(猫雕像):贴最外侧,纵向平铺;先垫深色石材,避免贴图镂空露出黑底
-  const pw = Math.max(18, Math.round(sp.l * 0.45));
-  if (pillar.state === "ok") {
-    c2.fillStyle = "#57504b";
-    c2.fillRect(0, 0, pw, H);
-    c2.fillRect(W - pw, 0, pw, H);
-    const ph = pw * 2;            // 素材 256x512
-    const step = ph * 0.9;
-    for (let y = -ph * 0.55; y < H; y += step) {
-      c2.drawImage(pillar.img, 0, y, pw, ph);
-      c2.drawImage(pillar.img, W - pw, y, pw, ph);
-    }
-  }
-
-  // 3) 顶部垂花幕布:红色底带 + 一条条垂下的暗红褶皱(按游戏内比例绘制,
-  //    直接拉伸整张 512 贴图会把花边压扁,所以底带取贴图上部的纯色区,褶皱另画)
-  if (sp.t > 0) {
-    const vh = Math.max(22, Math.round(H * 0.062));
-    if (valance.state === "ok") {
-      const vimg = valance.img2 || valance.img;
-      c2.drawImage(vimg, 0, 0, 512, 340, 0, 0, W, vh);   // 贴图上部是无花边的纯色幕布
-    } else {
-      c2.fillStyle = "#6e0a0a";
-      c2.fillRect(0, 0, W, vh);
-    }
-    // 游戏内每个褶皱约 0.085W 宽、深 0.033H,间距约 0.105W
-    const sw = W * 0.105, half = W * 0.047, dep = H * 0.034;
-    c2.fillStyle = "rgba(48,3,6,0.85)";
-    for (let cx = sw * 0.4; cx < W + sw; cx += sw) {
-      c2.beginPath();
-      c2.moveTo(cx - half, 0);
-      c2.quadraticCurveTo(cx, dep * 1.9, cx + half, 0);
-      c2.closePath();
-      c2.fill();
-    }
-  }
-
-  // 4) 舞台底缘:红地毯条 + 台下暗部 + 黑猫观众
-  const carpet = Math.max(6, Math.round(H * 0.024));
-  c2.fillStyle = "#5c0707";
-  c2.fillRect(0, innerB, W, carpet);
-  c2.fillStyle = "#0b0708";
-  c2.fillRect(0, innerB + carpet, W, H - innerB - carpet);
-  if (crowd.state === "ok" && sp.b > 0) {
-    const ch = Math.round(W * 0.26);           // 一个 tile 4 只猫
-    const top = innerB + carpet;
-    for (let x = -ch * 0.28; x < W; x += ch) c2.drawImage(crowd.img, x, top, ch, ch);
-  }
-
-  // 5) 脚灯:沿关卡底缘等距摆放(灯罩一半压在红地毯上)
-  if (lamp.state === "ok") {
-    const lw = Math.max(30, Math.round(W * 0.043));
-    const gap = W * 0.115;
-    const ly = innerB - lw * 0.5;
-    for (let x = sp.l * 0.7; x < W - sp.r * 0.7; x += gap)
-      c2.drawImage(lamp.img, x, ly, lw, lw);
-  }
 }
 
 // ---------- 主题:方块样式(Cube.baf 17 帧)/ 方块配色 / 天空渐变 ----------
@@ -1019,17 +867,12 @@ function fitView() {
   if (!lv) return;
   const rect = canvasRect();
   const pad = topPad();
-  const sp = stagePad(rect);
-  // 关卡画面只占舞台内部(幕布/柱子/脚灯/观众之间)
-  const innerW = Math.max(160, rect.width - sp.l - sp.r);
-  const innerH = Math.max(90, rect.height - pad - sp.t - sp.b);
   const lw = lv.w * CELL_W, lh = lv.h * CELL_H;
-  const scale = clamp(Math.min(innerW / lw, innerH / lh) * 0.985, MIN_SCALE, MAX_SCALE);
+  const availH = Math.max(80, rect.height - pad);
+  const scale = clamp(Math.min(rect.width / lw, availH / lh) * 0.92, MIN_SCALE, MAX_SCALE);
   state.cam.scale = scale;
-  const lws = lw * scale, lhs = lh * scale;
-  // 水平居中;垂直贴在舞台底边(下方留给脚灯/观众,多余空间留在幕布下面当天空)
-  state.cam.x = lw / 2 - (sp.l + innerW / 2) / scale;
-  state.cam.y = (pad + lhs - (rect.height - sp.b)) / scale;
+  state.cam.x = (lw - rect.width / scale) / 2;
+  state.cam.y = (lh - availH / scale) / 2;
   scheduleRender();
 }
 
@@ -1124,7 +967,7 @@ function buildMapCache(lv, rect) {
     grad.addColorStop(1, shade(sky, 1.2));
   }
   mctx.fillStyle = grad;
-  mctx.fillRect(0, 0, rect.width, rect.height);
+  mctx.fillRect(lx, ly, lws, lhs);
 
   // 2) 背景图(游戏里是灰度背景叠在天空上,用 overlay 让天空色透出来)
   const bgIdx = lv.params[3];
@@ -1247,10 +1090,6 @@ function render() {
   const lv = currentLevel();
   if (!lv) return;
 
-  // 舞台外的空间(黑场),让幕布/柱子与画面边界更自然
-  ctx.fillStyle = "#050406";
-  ctx.fillRect(0, 0, rect.width, rect.height);
-
   // 静态层(天空/背景/方块):命中缓存则整张贴图,否则重建一次
   if (mapCache.key !== cacheKey(lv, rect) || mapCache.lvRef !== lv) buildMapCache(lv, rect);
   ctx.drawImage(mapCache.canvas, 0, 0, mapCache.canvas.width, mapCache.canvas.height,
@@ -1281,9 +1120,6 @@ function render() {
       }
     }
   }
-
-  // 5.8) P5.9 剧场舞台边框(视口空间固定:幕布/石柱/脚灯/观众)
-  drawStageFrame(ctx, rect);
 
   // 6) 编辑模式:悬停选择框 + 选中方块虚影
   if (state.hover && state.edit) {

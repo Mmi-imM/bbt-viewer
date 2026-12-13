@@ -39,8 +39,6 @@ BattleBlock Theater 自制地图(Steam 存档文件夹内的无扩展名地图�
   请重启游戏后从「我的播放列表」进入,或直接以本页面为准。
 - **主题设置**:编辑模式下点右下「🎨 主题」,可下拉修改方块样式、Block 1/2 配色、天空、背景与特殊背景;
   改动立即预览,点「💾 保存」写回关卡文件(带 `.bak` 备份)。
-- **剧场舞台**:顶栏「🎭 舞台」切换舞台边框(顶部垂花幕布、两侧石柱与红幕、台前脚灯、台下黑猫观众),
-  均取自游戏 `AnimFiles` 的舞台装饰;偏好记在浏览器里,`?stage=0` / `?stage=1` 可强制关闭/开启。
 - **关卡管理**:每个文件最多 15 关;条目悬停 ✏ 重命名 / 🗑 删除;「＋ 加关」;
   属性栏可改关卡名称、游戏模式、限时。
 - **新建文件**:「＋ 新建文件」直接向存档文件夹写入一个空白地图(自动补边框环)。
@@ -65,7 +63,6 @@ BattleBlock Theater 自制地图(Steam 存档文件夹内的无扩展名地图�
 - `assets_gen.py` — 生成 `web/js/assets.js`(色板 + 关卡/主题背景映射)
 - `baf.js` — Node 侧 BAF 容器解析(zlib + DDS/DXT5 → PNG),离线出图用
 - `gen_cube_styles.cjs` — 从游戏 `Cube.baf` 导出 17 种方块样式到 `web/res/cubeStyles/`
-- `gen_stage.cjs` — 从游戏 `AnimFiles` 导出舞台边框素材到 `web/res/stage/`
 - `anim_map.json` — 人工固化的方块动画帧段映射
 - `make_demo.mjs` — 从 Steam 存档目录复制地图到 `web/demo/`
 - `serve.py` — 本地 no-store 静态服务器(`python tools\serve.py 8765`)
