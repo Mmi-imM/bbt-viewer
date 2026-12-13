@@ -332,35 +332,46 @@ function drawStageFrame(c2, rect) {
     }
   }
 
-  // 3) 顶部垂花幕布:红色底带 + 底缘花边(只取贴图底部的花边条)
-  if (valance.state === "ok" && sp.t > 0) {
-    const vh = Math.round(Math.min(H * 0.075, sp.t * 0.92));
-    const vimg = valance.img2 || valance.img;
-    const g = c2.createLinearGradient(0, 0, 0, vh);
-    g.addColorStop(0, "#a01616");
-    g.addColorStop(1, "#5e0b0b");
-    c2.fillStyle = g;
-    c2.fillRect(0, 0, W, vh);
-    const sw = Math.round(W / 9);              // 单朵花边宽度(游戏内约 8~9 朵)
-    const srcH = 170, srcW = 168;               // 贴图底部每朵花边约 168x170
-    for (let x = -sw * 0.5, k = 0; x < W; x += sw, k++)
-      c2.drawImage(vimg, (k % 3) * 172, 512 - srcH, srcW, srcH, x, 0, sw, vh);
+  // 3) 顶部垂花幕布:红色底带 + 一条条垂下的暗红褶皱(按游戏内比例绘制,
+  //    直接拉伸整张 512 贴图会把花边压扁,所以底带取贴图上部的纯色区,褶皱另画)
+  if (sp.t > 0) {
+    const vh = Math.max(22, Math.round(H * 0.062));
+    if (valance.state === "ok") {
+      const vimg = valance.img2 || valance.img;
+      c2.drawImage(vimg, 0, 0, 512, 340, 0, 0, W, vh);   // 贴图上部是无花边的纯色幕布
+    } else {
+      c2.fillStyle = "#6e0a0a";
+      c2.fillRect(0, 0, W, vh);
+    }
+    // 游戏内每个褶皱约 0.085W 宽、深 0.033H,间距约 0.105W
+    const sw = W * 0.105, half = W * 0.047, dep = H * 0.034;
+    c2.fillStyle = "rgba(48,3,6,0.85)";
+    for (let cx = sw * 0.4; cx < W + sw; cx += sw) {
+      c2.beginPath();
+      c2.moveTo(cx - half, 0);
+      c2.quadraticCurveTo(cx, dep * 1.9, cx + half, 0);
+      c2.closePath();
+      c2.fill();
+    }
   }
 
-  // 4) 舞台底缘:先垫一条暗色台面,再放观众
+  // 4) 舞台底缘:红地毯条 + 台下暗部 + 黑猫观众
+  const carpet = Math.max(6, Math.round(H * 0.024));
+  c2.fillStyle = "#5c0707";
+  c2.fillRect(0, innerB, W, carpet);
   c2.fillStyle = "#0b0708";
-  c2.fillRect(0, innerB, W, H - innerB);
+  c2.fillRect(0, innerB + carpet, W, H - innerB - carpet);
   if (crowd.state === "ok" && sp.b > 0) {
     const ch = Math.round(W * 0.26);           // 一个 tile 4 只猫
-    const top = innerB + Math.round(H * 0.012);
+    const top = innerB + carpet;
     for (let x = -ch * 0.28; x < W; x += ch) c2.drawImage(crowd.img, x, top, ch, ch);
   }
 
-  // 5) 脚灯:沿关卡底缘等距摆放(灯罩一半压在舞台底边上)
+  // 5) 脚灯:沿关卡底缘等距摆放(灯罩一半压在红地毯上)
   if (lamp.state === "ok") {
-    const lw = Math.max(36, Math.round(W * 0.048));
+    const lw = Math.max(30, Math.round(W * 0.043));
     const gap = W * 0.115;
-    const ly = innerB - lw * 0.55;
+    const ly = innerB - lw * 0.5;
     for (let x = sp.l * 0.7; x < W - sp.r * 0.7; x += gap)
       c2.drawImage(lamp.img, x, ly, lw, lw);
   }
