@@ -43,20 +43,77 @@ const MAP = [
   [97, "ShuffleBlock.baf", 0, true],
   [98, "ShuffleBlock.baf", 0, true],
   [99, "ShuffleBlock.baf", 0, true],
+  // 激光源:发射器立方体(初始态)
+  [35, "laserblock.baf", 0, true],
+  [36, "laserblock.baf", 0, true],
+  [37, "laserblock.baf", 0, true],
+  [38, "laserblock.baf", 0, true],
+  // 4 段点击块:取初始状态(第一段红条)
+  [76, "RiddleBlock.baf", 2, true],
+  [77, "RiddleBlock.baf", 2, true],
+  [78, "RiddleBlock.baf", 2, true],
+  [79, "RiddleBlock.baf", 2, true],
+  [80, "RiddleBlock.baf", 2, true],
+  [81, "RiddleBlock.baf", 2, true],
+  [82, "RiddleBlock.baf", 2, true],
+  [83, "RiddleBlock.baf", 2, true],
+  [84, "RiddleBlock.baf", 2, true],
+  [85, "RiddleBlock.baf", 2, true],
+  [86, "RiddleBlock.baf", 2, true],
+  [87, "RiddleBlock.baf", 2, true],
+];
+
+// 需要合成的方块:按"初始状态"合成各图层。[[id, [[baf, frame], ...], 不透明]]
+const COMPOSITES = [
+  // 风扇:方块体 + 风扇白面 + 风罩(初始帧合成)
+  ...Array.from({ length: 8 }, (_, i) => [39 + i, [["FanBlock.baf", 13], ["FanBlock.baf", 2], ["FanBlock.baf", 3]], true]),
+  // 可移动方块 1/2:白方块体 + 白面板 + 蓝窗(初始帧)
+  [9, [["Cube.baf", 0], ["MoveableCube.baf", 2], ["MoveableCube.baf", 3]], true],
+  [10, [["Cube.baf", 0], ["MoveableCube.baf", 2], ["MoveableCube.baf", 3]], true],
+  // 传送门 8 个方向件:底座 + 初始光圈(青色)
+  ...[63, 64, 65, 66, 67, 68, 69, 70].map((id) => [id, [["TeleportBlock.baf", 0], ["TeleportBlock.baf", 1]], true]),
 ];
 
 const bafCache = new Map();
-function framePng(baf, idx, opaque) {
+function frameBuf(baf, idx) {
   if (!bafCache.has(baf)) {
     const p = path.join(GAME_DIR, baf);
     bafCache.set(baf, readBaf(fs.readFileSync(p)).ddsBuffers);
   }
   const bufs = bafCache.get(baf);
   if (idx >= bufs.length) throw new Error(`${baf} 只有 ${bufs.length} 帧,取不到第 ${idx} 帧`);
-  const d = decodeDds(bufs[idx]);
-  if (opaque) {
-    for (let i = 3; i < d.rgba.length; i += 4) d.rgba[i] = d.rgba[i] > 20 ? 255 : 0;
+  return decodeDds(bufs[idx]);
+}
+
+function toOpaque(d) {
+  for (let i = 3; i < d.rgba.length; i += 4) d.rgba[i] = d.rgba[i] > 20 ? 255 : 0;
+  return d;
+}
+
+// 把多帧按 alpha 顺序叠起来(后画的在上)
+function compositeBuf(parts) {
+  const base = frameBuf(parts[0][0], parts[0][1]);
+  const out = new Uint8Array(base.rgba.length);
+  out.set(base.rgba);
+  for (let p = 1; p < parts.length; p++) {
+    const src = frameBuf(parts[p][0], parts[p][1]);
+    for (let i = 0; i < out.length; i += 4) {
+      const sa = src.rgba[i + 3];
+      if (!sa) continue;
+      const da = out[i + 3];
+      const oa = sa + da * (255 - sa) / 255;
+      for (let k = 0; k < 3; k++) {
+        out[i + k] = (src.rgba[i + k] * sa + out[i + k] * da * (255 - sa) / 255) / (oa || 1);
+      }
+      out[i + 3] = oa;
+    }
   }
+  return { rgba: out, width: base.width, height: base.height };
+}
+
+function framePng(baf, idx, opaque) {
+  let d = frameBuf(baf, idx);
+  if (opaque) d = toOpaque(d);
   return encodePng(d.rgba, d.width, d.height);
 }
 
@@ -65,6 +122,13 @@ const lines = [];
 for (const [id, baf, idx, opaque] of MAP) {
   const hex = id.toString(16).toUpperCase().padStart(2, "0");
   fs.writeFileSync(path.join(OUT_DIR, hex + ".png"), framePng(baf, idx, opaque));
+  lines.push(`  "${id}": "res/block3d/${hex}.png",`);
+}
+for (const [id, parts, opaque] of COMPOSITES) {
+  const hex = id.toString(16).toUpperCase().padStart(2, "0");
+  let d = compositeBuf(parts);
+  if (opaque) d = toOpaque(d);
+  fs.writeFileSync(path.join(OUT_DIR, hex + ".png"), encodePng(d.rgba, d.width, d.height));
   lines.push(`  "${id}": "res/block3d/${hex}.png",`);
 }
 fs.writeFileSync(OUT_JS, `// 由 tools/gen_block3d.cjs 生成:游戏内立体方块贴图(id -> PNG)\nwindow.BBT_SPRITE3D = {\n${lines.join("\n")}\n};\n`, "utf8");

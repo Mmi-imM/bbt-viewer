@@ -75,8 +75,9 @@ BattleBlock Theater 自制地图(Steam 存档文件夹内的无扩展名地图�
 - `assets_gen.py` — 生成 `web/js/assets.js`(色板 + 关卡/主题背景映射)
 - `baf.js` — Node 侧 BAF 容器解析(zlib + DDS/DXT5 → PNG),离线出图用
 - `gen_cube_styles.cjs` — 从游戏 `Cube.baf` 导出 17 种方块样式到 `web/res/cubeStyles/`
-- `gen_block3d.cjs` — 从游戏各 `*.baf`(冰/岩浆/炸弹/王座/史莱姆/云)导出 128×128 立体方块到
-  `web/res/block3d/` 并生成 `web/js/block3d.js`;这些方块和主题方块走同一套"铺满格子 + 叠压"渲染
+- `gen_block3d.cjs` — 从游戏各 `*.baf` 导出 128×128 立体方块到 `web/res/block3d/` 并生成
+  `web/js/block3d.js`;单帧块(冰/岩浆/炸弹/王座/史莱姆/云/木头/激光/点击块)直接取帧,
+  分层的块(风扇、可移动块、传送门)按"初始状态"把各图层帧 alpha 合成一张图
 - `anim_map.json` — 人工固化的方块动画帧段映射
 - `make_demo.mjs` — 从 Steam 存档目录复制地图到 `web/demo/`
 - `serve.py` — 本地 no-store 静态服务器(`python tools\serve.py 8765`)
