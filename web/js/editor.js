@@ -261,8 +261,15 @@ window.BBTEditor = (() => {
   function cycleSelection(delta) {
     const ids = catIds(curCat);
     if (!ids || !ids.length) return false;
-    const i = ids.indexOf(selectedId);
-    selectedId = ids[(((i < 0 ? 0 : i) + delta) % ids.length + ids.length) % ids.length];
+    // P5.3 同贴图组(71-75 等)只保留首个:循环时跳过 CYCLE_SKIP 中的 ID
+    const skip = new Set(B.CYCLE_SKIP || []);
+    const n = ids.length;
+    let i = ids.indexOf(selectedId);
+    if (i < 0) i = 0;
+    for (let step = 1; step <= n; step++) {
+      const j = ((i + delta * step) % n + n) % n;
+      if (!skip.has(ids[j])) { selectedId = ids[j]; break; }
+    }
     refreshPalette();
     renderHook();
     return true;

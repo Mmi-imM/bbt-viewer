@@ -11,6 +11,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(new URL(import.meta.url))));
@@ -150,6 +151,24 @@ for (const cat of CATEGORIES) {
 const SPECIAL = [];
 for (let id = 230; id < 256; id++) SPECIAL.push(id);
 
+// ---------- 同贴图去重(A/D 循环跳过表) ----------
+// 71-75 / 76-87 等组贴图逐字节相同(仅游戏内时序参数不同)。
+// A/D 循环每组成员只保留首个,其余进 CYCLE_SKIP;调色板芯片仍可点选。
+const CYCLE_SKIP = [];
+{
+  const seenHash = new Map();          // md5 -> 代表 id
+  for (const cat of CATEGORIES) {
+    for (const id of cat.ids) {
+      const hex = id.toString(16).toUpperCase().padStart(2, "0");
+      const f = path.join(ROOT, "web", "res", "blockSprites", hex + ".png");
+      if (!fs.existsSync(f)) continue;
+      const h = crypto.createHash("md5").update(fs.readFileSync(f)).digest("hex");
+      if (seenHash.has(h)) CYCLE_SKIP.push(id);
+      else seenHash.set(h, id);
+    }
+  }
+}
+
 const CATEGORY_OF = {};
 for (const cat of CATEGORIES) for (const id of cat.ids) CATEGORY_OF[id] = cat.key;
 for (const id of SPECIAL) CATEGORY_OF[id] = "special";
@@ -168,7 +187,9 @@ const out = `// 自动生成(tools/gen_blocks.mjs):分类/方向变体家族/限
   const FAMILY_OF = ${JSON.stringify(FAMILY_OF)};
   const LIMITS = ${JSON.stringify(LIMITS)};
   const DIR_ZH = { up: "上", right: "右", down: "下", left: "左" };
-  return { CATEGORIES, SPECIAL, CATEGORY_OF, FAMILIES, FAMILY_OF, LIMITS, DIR_ZH };
+  // 同贴图组内非首个 ID(A/D 循环跳过;点选不受影响)
+  const CYCLE_SKIP = ${JSON.stringify(CYCLE_SKIP)};
+  return { CATEGORIES, SPECIAL, CATEGORY_OF, FAMILIES, FAMILY_OF, LIMITS, DIR_ZH, CYCLE_SKIP };
 });
 `;
 
