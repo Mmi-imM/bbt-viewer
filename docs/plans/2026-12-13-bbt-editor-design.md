@@ -138,10 +138,31 @@ bbt-viewer/
 | 阶段 | 内容 | 退出标准 |
 |---|---|---|
 | **P0 格式补完** | ~~format.js(parse+serialize)~~ ✅;~~Node 往返测试~~ ✅ 30/30 全绿(17 文件逐字节一致);~~meta 修正为 13 字节参数~~ ✅ timeLimit(+18)已证实;gameMode(+7)游戏内核对;E6–FF 贴图比对;~~normal map_ 编码策略~~ ✅ hex-text 往返通过 | 往返测试全绿(已达成);游戏内打开回写文件无异常 |
-| **P1 查看器升级** | 文件夹接入(扫描/选择/拖入);游戏内关卡名;只读模式 | 浏览器内完成 打开→浏览→缩放 全流程 |
+| **P1 查看器升级** | ~~文件夹接入(扫描/选择/拖入);游戏内关卡名;只读模式~~ ✅ 2026-12-13 | 浏览器内完成 打开→浏览→缩放 全流程 |
 | **P2 编辑器** | 分类栏/放置/擦除/吸管/方向/变体/选择框/撤销/校验规则 | 能改图并保存,游戏内表现一致 |
 | **P3 保存与新建** | 15 关管理(命名/增删/Boss/限时/隐藏标记);.bak 备份;新建空白文件;游戏内回归 | 新建文件被游戏识别;备份可恢复 |
 | **P4 分发** | 静态托管 + 使用说明(含 Steam 云同步注意事项);可选 Tauri EXE | 他人按说明独立使用成功 |
+
+## P1 实现记录(2026-12-13)
+
+- `web/js/store.js` 文件夹访问层:`showDirectoryPicker`(readwrite)+ IndexedDB 句柄持久化 +
+  启动恢复(queryPermission/requestPermission,需授权时顶栏显示「重新授权」);
+  拖放优先 `getAsFileSystemHandle()`(目录→可读写),降级 `webkitGetAsEntry` 递归遍历(只读);
+  `scanDirectory` 逐文件 `BBTFormat.parse`,自动跳过子目录、`BattleBlockTheaterConfig/Save`、`.bak`;
+  `saveFile`(P3 用):先备份再 `createWritable` 覆盖。
+- **备份策略调整**:`.bak` 存 `<目录>/bbt-backups/` 子目录,而非原文件旁——游戏直接扫描目录,
+  同级 `.bak` 是否会被当作关卡未验证;子目录已有 `save/` 先例,安全。
+- `web/app.js` 重写:接 format.js + assets.js。侧栏 = 文件组(details)+ 游戏内关卡名
+  (名字槽 index+1,槽 0 为文件/组合名作组标题);信息栏显示 文件名/关卡名/序号/尺寸/模式名/限时/魔数警告;
+  渲染映射与 extract.py 一致:天空 = ASSETS.sky[skyColour(+2 参数位)],bg = ASSETS.bg[bgStyle](images 0x110+),
+  sbg = ASSETS.sbg[specialBG](images 0x130+,与默认 bg.png 相同时跳过)。
+- `web/js/assets.js`(由 `tools/assets_gen.py` 生成):天空色表(skyColours/*.png 平均色)+ bg/sbg 映射 +
+  gameMode 中文名表(JoshuaBragg table.html)。
+- `tools/make_demo.mjs` → `web/demo/`:存档目录离线快照(17 文件)+ index.json;`?demo=1` 自动加载,
+  用于无头截图与离线预览(fetch 在 file:// 下不可用,故空状态引导用户选文件夹或起本地服务器)。
+- 删除 `web/levels.js`(168KB 生成物,被 format.js 运行时解析取代);`extract.py` 保留作遗留参考。
+- 验证:无头 Edge 截图(demo 态/空状态)渲染正确;round-trip 30 过 0 败。
+  文件夹选择/拖放/恢复/授权流需手动实测。
 
 ## 风险与缓解
 

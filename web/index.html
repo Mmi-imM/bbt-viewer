@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BBT 自制地图查看器</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header id="topbar">
+    <div class="brand">🎭 BBT 自制地图</div>
+    <div id="folder-controls">
+      <button id="btn-pick" title="选择 BattleBlock Theater 的 Steam 存档文件夹">📁 选择存档文件夹</button>
+      <button id="btn-reauth" hidden>🔑 重新授权</button>
+      <span id="folder-status">未连接文件夹</span>
+    </div>
+    <span id="mode-badge" class="badge" hidden>只读</span>
+  </header>
+  <aside id="sidebar">
+    <div id="sidebar-header">
+      <div id="stats"></div>
+    </div>
+    <div id="file-list">
+      <div id="empty-state">
+        <p>连接 Steam 存档文件夹后,这里会列出全部自制地图。</p>
+        <p class="sub">默认位置:<br><code>D:\Program Files (x86)\Steam\userdata\&lt;ID&gt;\238460\remote</code></p>
+        <p class="sub">也可以直接把文件夹拖进窗口。</p>
+        <button id="btn-demo" class="link">加载演示快照(离线)</button>
+      </div>
+    </div>
+    <div id="sidebar-footer">
+      格式解析:<code>js/format.js</code>(P0)<br>
+      文件夹访问:<code>js/store.js</code>(P1)
+    </div>
+  </aside>
+  <main id="stage">
+    <canvas id="view"></canvas>
+    <div id="infobar" hidden></div>
+    <div id="tooltip"></div>
+    <div id="hint">滚轮缩放 · 拖拽平移 · [ / ] 切换关卡 · PageUp/PageDown 切换文件</div>
+    <div id="welcome">
+      <h2>连接存档文件夹</h2>
+      <p>点击上方「选择存档文件夹」,或直接拖放 <code>remote</code> 文件夹到此处。</p>
+      <p class="sub">本工具为纯静态网页,文件不会上传到任何服务器。</p>
+    </div>
+    <div id="drop-overlay" hidden>
+      <div>释放以载入地图文件夹</div>
+    </div>
+    <div id="error" hidden></div>
+  </main>
+</div>
+<script src="blocknames.js"></script>
+<script src="js/assets.js"></script>
+<script src="js/format.js"></script>
+<script src="js/store.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
