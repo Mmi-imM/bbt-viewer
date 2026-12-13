@@ -472,3 +472,59 @@ details.file-group > summary .count {
   color: #8a93a0;
   pointer-events: none;
 }
+
+/* ---------- P2.2:选择模式 ---------- */
+#view.selmode { cursor: cell; }
+
+#confirm-modal {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(10, 12, 15, 0.55);
+}
+
+.cm-box {
+  min-width: 300px;
+  max-width: 420px;
+  background: #22262e;
+  border: 1px solid #3a4150;
+  border-radius: 8px;
+  padding: 18px 20px 14px;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
+}
+
+#cm-msg {
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: #e8ebef;
+  margin-bottom: 14px;
+}
+
+.cm-btns {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.cm-btns button {
+  padding: 5px 16px;
+  font-size: 12.5px;
+  border-radius: 5px;
+  cursor: pointer;
+  border: 1px solid #3a4150;
+  color: #dfe3e8;
+  background: #2a2f39;
+}
+
+.cm-btns button:hover { background: #343b48; }
+
+#cm-yes {
+  background: #3a3423;
+  border-color: #f0c33c;
+  color: #f0c33c;
+}
+
+#cm-yes:hover { background: #4a4229; }

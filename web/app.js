@@ -23,8 +23,13 @@ const state = {
   demo: false,
   writable: false,           // 可写(有句柄)或演示快照
   edit: false,               // 编辑模式
-  stroke: null,              // {erase:bool, pushed:bool} 当前笔画
+  stroke: null,              // {erase:bool} 当前画笔笔画
   dirHandle: null,           // 可写文件夹句柄(保存用)
+  // ---- 选择模式(P2.2) ----
+  selMode: false,
+  sel: new Set(),            // 已选格子,键 "c:r"
+  selDrag: null,             // {anchor:{c,r}, cur:{c,r}, additive:bool} 框选拖拽中
+  clip: null,                // {w,h,cells:[{dc,dr,id}]} 复制/剪切的相对区域
 };
 
 // ---------- DOM ----------
@@ -171,6 +176,148 @@ async function saveAll() {
 
 btnSave.addEventListener("click", saveAll);
 
+// ---------- 选择模式(P2.2):框选/复制/剪切/粘贴 ----------
+const selKey = (c, r) => c + ":" + r;
+
+function setSelMode(on) {
+  state.selMode = on && state.edit;
+  state.sel.clear();
+  state.selDrag = null;
+  ED.setSelModeUI(state.selMode);
+  canvas.classList.toggle("selmode", state.selMode);
+  if (state.selMode) {
+    // 选择模式下画笔/橡皮按钮失去视觉优先级
+    ED.setTool("paint");
+  }
+  hintEditEl.textContent = state.selMode
+    ? "选择模式:点击单选 · 拖拽框选 · Ctrl+点击 加/减选 · Ctrl+C 复制 · Ctrl+X 剪切 · Ctrl+V 在鼠标处粘贴 · T 返回画笔"
+    : "左键放置 · 右键擦除 · 方向键换方向 · E/Q 换变体 · TAB 吸管 · B 橡皮 · T 选择模式 · Ctrl+C/X/V 复制剪切粘贴 · Ctrl+Z/Y 撤销重做 · 中键平移";
+  scheduleRender();
+}
+
+function commitSelRect() {
+  const d = state.selDrag;
+  state.selDrag = null;
+  if (!d) return;
+  const c0 = Math.min(d.anchor.c, d.cur.c), c1 = Math.max(d.anchor.c, d.cur.c);
+  const r0 = Math.min(d.anchor.r, d.cur.r), r1 = Math.max(d.anchor.r, d.cur.r);
+  if (!d.additive) state.sel.clear();
+  for (let r = r0; r <= r1; r++)
+    for (let c = c0; c <= c1; c++)
+      state.sel.add(selKey(c, r));
+  if (state.sel.size) ED.status(`已选 ${state.sel.size} 格(Ctrl+C 复制)`);
+  scheduleRender();
+}
+
+function toggleSelCell(c, r, additive) {
+  const k = selKey(c, r);
+  if (!additive) state.sel.clear();
+  if (state.sel.has(k)) state.sel.delete(k);
+  else state.sel.add(k);
+  scheduleRender();
+}
+
+// 复制:选区包围盒内的非空方块,记录相对坐标
+function copySelection(cut) {
+  const lv = currentLevel();
+  if (!lv) return;
+  if (!state.sel.size) { ED.status("先用选择模式选中方块(按 T)"); return; }
+  let c0 = Infinity, r0 = Infinity, c1 = -Infinity, r1 = -Infinity;
+  for (const k of state.sel) {
+    const [c, r] = k.split(":").map(Number);
+    c0 = Math.min(c0, c); r0 = Math.min(r0, r);
+    c1 = Math.max(c1, c); r1 = Math.max(r1, r);
+  }
+  const cells = [];
+  for (let r = r0; r <= r1; r++)
+    for (let c = c0; c <= c1; c++) {
+      const id = lv.grid[r * lv.w + c];
+      if (id) cells.push({ dc: c - c0, dr: r - r0, id });
+    }
+  if (!cells.length) { ED.status("选区内没有方块"); return; }
+  state.clip = { w: c1 - c0 + 1, h: r1 - r0 + 1, cells };
+
+  if (cut) {
+    // 剪切:立即清空选区内方块(可撤销),原位置不再保留
+    ED.beginStroke(state.fileIdx, state.levelIdx);
+    let n = 0;
+    for (const k of state.sel) {
+      const [c, r] = k.split(":").map(Number);
+      if (lv.grid[r * lv.w + c]) { lv.grid[r * lv.w + c] = 0; n++; }
+    }
+    ED.endStroke(state.fileIdx, state.levelIdx);
+    if (n) { markDirty(state.fileIdx); scheduleRender(); }
+  }
+  ED.status(`${cut ? "剪切" : "复制"} ${cells.length} 格,到空地 Ctrl+V 粘贴`);
+}
+
+// 粘贴:以悬停格为剪贴区左上角;与已有方块重叠时先弹确认
+async function pasteClipboard() {
+  const lv = currentLevel();
+  if (!state.clip) { ED.status("剪贴板是空的(先框选并 Ctrl+C)"); return; }
+  if (!state.hover) { ED.status("把鼠标移到地图上再粘贴"); return; }
+  const { w, h, cells } = state.clip;
+  const c0 = state.hover.c, r0 = state.hover.r;
+
+  const inB = (c, r) => c >= 0 && r >= 0 && c < lv.w && r < lv.h;
+  let overlap = 0, oob = 0;
+  for (const cell of cells) {
+    const c = c0 + cell.dc, r = r0 + cell.dr;
+    if (!inB(c, r)) { oob++; continue; }
+    if (lv.grid[r * lv.w + c]) overlap++;
+  }
+  if (!cells.length - oob) { ED.status("粘贴位置超出地图"); return; }
+
+  const doPaste = () => {
+    ED.beginStroke(state.fileIdx, state.levelIdx);
+    const pasted = [];
+    for (const cell of cells) {
+      const c = c0 + cell.dc, r = r0 + cell.dr;
+      if (!inB(c, r)) continue;
+      lv.grid[r * lv.w + c] = cell.id;
+      pasted.push(selKey(c, r));
+    }
+    ED.endStroke(state.fileIdx, state.levelIdx);
+    markDirty(state.fileIdx);
+    // 粘贴结果成为新选区,方便连续移动
+    state.sel = new Set(pasted);
+    ED.status(`已粘贴 ${pasted.length} 格`);
+    scheduleRender();
+  };
+
+  if (overlap > 0) {
+    const yes = await askConfirm(
+      `粘贴区域与地图已有方块重叠 ${overlap} 格` +
+      (oob ? `(另有 ${oob} 格超出地图边界,将被忽略)` : "") +
+      ",是否覆盖?");
+    if (!yes) { ED.status("已取消粘贴"); return; }
+  }
+  doPaste();
+}
+
+// 自定义确认框(覆盖提示用),返回 Promise<boolean>
+function askConfirm(msg) {
+  return new Promise((resolve) => {
+    const modal = document.getElementById("confirm-modal");
+    const msgEl = document.getElementById("cm-msg");
+    const yesBtn = document.getElementById("cm-yes");
+    const noBtn = document.getElementById("cm-no");
+    msgEl.textContent = msg;
+    modal.hidden = false;
+    const done = (v) => {
+      modal.hidden = true;
+      yesBtn.removeEventListener("click", onYes);
+      noBtn.removeEventListener("click", onNo);
+      resolve(v);
+    };
+    const onYes = () => done(true);
+    const onNo = () => done(false);
+    yesBtn.addEventListener("click", onYes);
+    noBtn.addEventListener("click", onNo);
+    yesBtn.focus();
+  });
+}
+
 function setEditMode(on) {
   state.edit = on && state.writable;
   ED.setEnabled(state.edit);
@@ -181,6 +328,7 @@ function setEditMode(on) {
   btnEdit.textContent = state.edit ? "✏️ 编辑中" : "✏️ 编辑";
   canvas.classList.toggle("editing", state.edit);
   document.getElementById("stage").classList.toggle("editing", state.edit);
+  if (!state.edit && state.selMode) setSelMode(false);
   updateUndoBtns();
   if (currentLevel()) fitView();
   scheduleRender();
@@ -199,6 +347,7 @@ window.BBTAppState = {
 ED.bind(() => currentLevel(), {
   onDirty: (fi) => { markDirty(fi); },
   onRender: () => { updateUndoBtns(); scheduleRender(); },
+  onToggleSel: () => setSelMode(!state.selMode),
 });
 
 // ---------- 侧栏 ----------
@@ -370,6 +519,49 @@ function render() {
     ctx.lineWidth = 2;
     ctx.strokeRect(sx + 1, sy + 1, cw - 2, chh - 2);
   }
+
+  // 7) 选择模式:已选格子高亮 + 框选拖拽虚框
+  if (state.edit && state.selMode) {
+    const cellXY = (c, r) => ({
+      sx: (c * CELL_W - x) * scale,
+      sy: (r * CELL_H - y) * scale + pad,
+    });
+    ctx.fillStyle = "rgba(240, 195, 60, 0.28)";
+    ctx.strokeStyle = "#f0c33c";
+    ctx.lineWidth = 1;
+    for (const k of state.sel) {
+      const [c, r] = k.split(":").map(Number);
+      if (c < c0 || c > c1 || r < r0 || r > r1) continue;
+      const { sx, sy } = cellXY(c, r);
+      ctx.fillRect(sx, sy, cw, chh);
+      ctx.strokeRect(sx + 0.5, sy + 0.5, cw - 1, chh - 1);
+    }
+    if (state.selDrag) {
+      const a = state.selDrag.anchor, b = state.selDrag.cur;
+      const c0d = Math.min(a.c, b.c), r0d = Math.min(a.r, b.r);
+      const c1d = Math.max(a.c, b.c), r1d = Math.max(a.r, b.r);
+      const p0 = cellXY(c0d, r0d);
+      ctx.setLineDash([5, 4]);
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(p0.sx + 0.5, p0.sy + 0.5,
+        (c1d - c0d + 1) * cw - 1, (r1d - r0d + 1) * chh - 1);
+      ctx.setLineDash([]);
+    }
+    // 剪贴板预览:悬停处半透明显示将要粘贴的内容
+    if (state.clip && state.hover && !state.selDrag) {
+      ctx.globalAlpha = 0.4;
+      for (const cell of state.clip.cells) {
+        const c = state.hover.c + cell.dc, r = state.hover.r + cell.dr;
+        if (c < 0 || r < 0 || c >= lv.w || r >= lv.h) continue;
+        const { sx, sy } = cellXY(c, r);
+        const s = getSprite(cell.id);
+        if (s && s.state === "ok") ctx.drawImage(s.img, sx, sy, cw, chh);
+        else { ctx.fillStyle = "#f0c33c"; ctx.fillRect(sx, sy, cw, chh); }
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
 }
 
 // ---------- 交互:缩放 ----------
@@ -397,6 +589,15 @@ canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 
 canvas.addEventListener("mousedown", (e) => {
   if (state.edit && (e.button === 0 || e.button === 2)) {
+    // 选择模式:Ctrl+左键=单格加/减选;左键拖拽=框选;右键仍为擦除
+    if (state.selMode && e.button === 0 && state.hover) {
+      if (e.ctrlKey || e.metaKey) {
+        toggleSelCell(state.hover.c, state.hover.r, true);
+        return;
+      }
+      state.selDrag = { anchor: { ...state.hover }, cur: { ...state.hover }, additive: false };
+      return;
+    }
     // 编辑模式:左键按当前工具、右键擦除,开始笔画
     const erase = e.button === 2 || ED.tool === "erase";
     state.stroke = { erase };
@@ -410,12 +611,18 @@ canvas.addEventListener("mousedown", (e) => {
   canvas.classList.add("grabbing");
 });
 
-window.addEventListener("mouseup", () => {
+window.addEventListener("mouseup", (e) => {
+  if (state.selDrag) commitSelRect();
   if (state.stroke) ED.endStroke(state.fileIdx, state.levelIdx);
   state.dragging = false;
   state.stroke = null;
   lastPos = null;
   canvas.classList.remove("grabbing");
+});
+
+// 查看模式双击 → 直接进入编辑模式
+canvas.addEventListener("dblclick", () => {
+  if (!state.edit && state.writable) setEditMode(true);
 });
 
 function cellFromMouse(mx, my) {
@@ -443,6 +650,10 @@ canvas.addEventListener("mousemove", (e) => {
   // 悬停格子
   state.hover = cellFromMouse(mx, my);
   const changed = true;   // 笔画期间也需重绘
+
+  if (state.selDrag && state.hover) {
+    state.selDrag.cur = { ...state.hover };
+  }
 
   if (state.stroke) {
     applyStrokeAtHover();
@@ -486,11 +697,20 @@ window.addEventListener("keydown", (e) => {
 
   // ---- 编辑模式按键 ----
   if (state.edit) {
-    // 撤销/重做
+    // 撤销/重做/复制/剪切/粘贴
     if ((e.ctrlKey || e.metaKey) && !e.altKey) {
       const k = e.key.toLowerCase();
       if (k === "z" && !e.shiftKey) { e.preventDefault(); ED.undo(state.fileIdx, state.levelIdx); return; }
       if (k === "y" || (k === "z" && e.shiftKey)) { e.preventDefault(); ED.redo(state.fileIdx, state.levelIdx); return; }
+      if (k === "c") { e.preventDefault(); copySelection(false); return; }
+      if (k === "x") { e.preventDefault(); copySelection(true); return; }
+      if (k === "v") { e.preventDefault(); pasteClipboard(); return; }
+    }
+    // T 切换选择模式
+    if (e.key === "t" || e.key === "T") {
+      e.preventDefault();
+      setSelMode(!state.selMode);
+      return;
     }
     // TAB 吸管(取悬停格方块)
     if (e.key === "Tab") {
@@ -547,6 +767,8 @@ function loadLevel(fi, li) {
   state.levelIdx = li;
   state.hover = null;
   state.stroke = null;
+  state.sel.clear();
+  state.selDrag = null;
   tooltip.style.display = "none";
   markActive();
 

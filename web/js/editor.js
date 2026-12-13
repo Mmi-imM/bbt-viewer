@@ -30,6 +30,7 @@ window.BBTEditor = (() => {
 
   let dom = null;                  // { root, selLabel, undoBtn, redoBtn, gridEl }
   let statusTimer = 0;
+  let onToggleSel = () => {};      // app 注入:切换选择模式
 
   // ---------- 校验 ----------
   function ruleFor(id) {
@@ -149,6 +150,7 @@ window.BBTEditor = (() => {
     selectedId = fam.dirBase[dir] + v;
     syncCatToSelection();
     refreshPalette();
+    renderHook();
     return true;
   }
 
@@ -162,6 +164,7 @@ window.BBTEditor = (() => {
     const v = (variantOf(selectedId) + delta + fam.variantCount) % fam.variantCount;
     selectedId = fam.dirBase[dir] + v;
     refreshPalette();
+    renderHook();
     return true;
   }
 
@@ -224,6 +227,7 @@ window.BBTEditor = (() => {
     syncCatToSelection();
     setTool("paint");
     refreshPalette();
+    renderHook();
     const nm = NAMES[id] || `ID ${id}`;
     status(`已吸取:${nm}(0x${id.toString(16).toUpperCase().padStart(2, "0")})`);
   }
@@ -276,7 +280,12 @@ window.BBTEditor = (() => {
     dom.eraseBtn.title = "左键擦除(快捷键 B 切换;右键随时擦除)";
     dom.eraseBtn.addEventListener("click", () => setTool("erase"));
 
-    tools.append(dom.paintBtn, dom.eraseBtn);
+    dom.selBtn = document.createElement("button");
+    dom.selBtn.textContent = "⬚ 选择";
+    dom.selBtn.title = "选择模式(快捷键 T):点击单选 / 拖拽框选,Ctrl+C 复制,Ctrl+X 剪切,Ctrl+V 粘贴";
+    dom.selBtn.addEventListener("click", () => { if (onToggleSel) onToggleSel(); });
+
+    tools.append(dom.paintBtn, dom.eraseBtn, dom.selBtn);
 
     const sep = document.createElement("span");
     sep.className = "pal-sep";
@@ -354,13 +363,14 @@ window.BBTEditor = (() => {
         tag.textContent = id.toString(16).toUpperCase();
         chip.appendChild(tag);
       }
-      // 悬停即选中(不重建网格,只换高亮)
+      // 悬停即选中(不重建网格,只换高亮;同步刷新地图虚影)
       chip.addEventListener("mouseenter", () => {
         if (selectedId === id) return;
         selectedId = id;
         dom.gridEl.querySelectorAll(".chip").forEach(ch =>
           ch.classList.toggle("selected", +ch.dataset.id === selectedId));
         refreshSelLabel();
+        renderHook();
       });
       chip.addEventListener("click", () => {
         selectedId = id;
@@ -386,6 +396,10 @@ window.BBTEditor = (() => {
     }
     dom.selLabel.textContent = `选中:${nm}${extra}`;
     if (dom.undoBtn) dom.undoBtn.disabled = true;   // app 注入的 canUndo 状态由 updateUndoButtons 处理
+  }
+
+  function setSelModeUI(on) {
+    if (dom && dom.selBtn) dom.selBtn.classList.toggle("active", !!on);
   }
 
   function updateUndoButtons(fi, li) {
@@ -416,7 +430,7 @@ window.BBTEditor = (() => {
     get selectedId() { return selectedId; },
     get tool() { return tool; },
     setTool, setDir, cycleVariant, eyedrop, paint,
-    beginStroke, endStroke,
+    beginStroke, endStroke, setSelModeUI,
     undo, redo, canUndo, canRedo,
     status, updateUndoButtons, refreshPalette,
     bind(getLevelFn, hooks) {
@@ -425,6 +439,7 @@ window.BBTEditor = (() => {
         if (hooks.onDirty) onDirty = hooks.onDirty;
         if (hooks.onStatus) onStatus = hooks.onStatus;
         if (hooks.onRender) renderHook = hooks.onRender;
+        if (hooks.onToggleSel) onToggleSel = hooks.onToggleSel;
       }
     },
   };
