@@ -573,6 +573,64 @@ details.file-group > summary .count {
 
 .cm-btns button:hover { background: #343b48; }
 
+/* P3.1:新建关卡设置弹窗 */
+#nl-modal {
+  position: absolute;
+  inset: 0;
+  z-index: 41;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(10, 12, 15, 0.55);
+}
+
+.nl-box { min-width: 340px; }
+
+.nl-title {
+  font-size: 14px;
+  color: #f0c33c;
+  margin-bottom: 12px;
+}
+
+.nl-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: #cfd6df;
+  margin-bottom: 10px;
+}
+
+.nl-row > input[type="text"] {
+  flex: 1;
+  background: #14161a;
+  color: #dfe3e8;
+  border: 1px solid #3a4150;
+  border-radius: 4px;
+  padding: 5px 8px;
+  font-size: 12.5px;
+}
+
+.nl-size .nl-lab { width: 32px; flex: none; }
+
+.nl-size input[type="range"] { flex: 1; accent-color: #f0c33c; }
+
+.nl-size input[type="number"] {
+  width: 56px;
+  background: #14161a;
+  color: #dfe3e8;
+  border: 1px solid #3a4150;
+  border-radius: 4px;
+  padding: 4px 6px;
+  font-size: 12.5px;
+}
+
+#nl-ok {
+  background: #3a3423;
+  border-color: #f0c33c;
+  color: #f0c33c;
+}
+
 #cm-yes {
   background: #3a3423;
   border-color: #f0c33c;

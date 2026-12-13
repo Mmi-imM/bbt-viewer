@@ -538,23 +538,88 @@ async function deleteLevel(e, fi, lv, li) {
   }
 }
 
+// ---------- 新建关卡设置弹窗(P3.1):名称 + 滑块/填写尺寸 ----------
+const nlModal = document.getElementById("nl-modal");
+const nlTitle = document.getElementById("nl-title");
+const nlFileRow = document.getElementById("nl-file-row");
+const nlFile = document.getElementById("nl-file");
+const nlName = document.getElementById("nl-name");
+const nlWR = document.getElementById("nl-w-range");
+const nlWN = document.getElementById("nl-w-num");
+const nlHR = document.getElementById("nl-h-range");
+const nlHN = document.getElementById("nl-h-num");
+const nlOk = document.getElementById("nl-ok");
+const nlCancel = document.getElementById("nl-cancel");
+
+// 滑块 ↔ 数字框双向同步(互相钳制)
+function bindSize(rangeEl, numEl) {
+  rangeEl.addEventListener("input", () => { numEl.value = rangeEl.value; });
+  numEl.addEventListener("input", () => {
+    const v = parseInt(numEl.value, 10);
+    if (!isNaN(v)) rangeEl.value = String(clamp(v, +rangeEl.min, +rangeEl.max));
+  });
+  numEl.addEventListener("change", () => {
+    numEl.value = String(clamp(parseInt(numEl.value, 10) || +rangeEl.min, +rangeEl.min, +rangeEl.max));
+    rangeEl.value = numEl.value;
+  });
+}
+bindSize(nlWR, nlWN);
+bindSize(nlHR, nlHN);
+
+/*
+ * 弹出新建关卡设置。opts: { title, withFileName, defFile, defName, w, h }
+ * 返回 Promise<{ fileName?, name, w, h } | null>(取消 = null)。
+ */
+function askNewLevel(opts) {
+  const o = opts || {};
+  return new Promise((resolve) => {
+    nlTitle.textContent = o.title || "新建关卡";
+    nlFileRow.hidden = !o.withFileName;
+    nlFile.value = o.defFile || "";
+    nlName.value = o.defName || "";
+    nlWR.value = nlWN.value = String(clamp(o.w || 30, 15, 40));
+    nlHR.value = nlHN.value = String(clamp(o.h || 20, 10, 30));
+    nlModal.hidden = false;
+    (o.withFileName ? nlFile : nlName).focus();
+    const done = (v) => {
+      nlModal.hidden = true;
+      nlOk.removeEventListener("click", onOk);
+      nlCancel.removeEventListener("click", onCancel);
+      resolve(v);
+    };
+    const onOk = () => done({
+      fileName: o.withFileName ? nlFile.value.trim() : undefined,
+      name: nlName.value.trim(),
+      w: clamp(parseInt(nlWN.value, 10) || 30, 15, 40),
+      h: clamp(parseInt(nlHN.value, 10) || 20, 10, 30),
+    });
+    const onCancel = () => done(null);
+    nlOk.addEventListener("click", onOk);
+    nlCancel.addEventListener("click", onCancel);
+  });
+}
+
 function addLevelTo(e, fi) {
-  const slot = F.addLevel(e.model, {});
-  if (!slot) { ED.status("该文件已达 15 关上限"); return; }
-  markDirty(fi);
-  buildSidebar(); markActive();
-  const n = usedLevels(e.model).length;
-  loadLevel(fi, n - 1);
-  ED.status(`已加关(槽 ${slot.index + 1}),在属性栏设置名称/模式`);
+  askNewLevel({ title: "新建关卡(加入当前文件)", defName: "", w: 30, h: 20 }).then((r) => {
+    if (!r) return;
+    const slot = F.addLevel(e.model, { w: r.w, h: r.h, name: r.name || undefined });
+    if (!slot) { ED.status("该文件已达 15 关上限"); return; }
+    markDirty(fi);
+    buildSidebar(); markActive();
+    const n = usedLevels(e.model).length;
+    loadLevel(fi, n - 1);
+    ED.status(`已加关「${r.name || "(未命名)"}」(槽 ${slot.index + 1},${r.w}×${r.h})`);
+  });
 }
 
 async function newFile() {
   if (!state.dirHandle) return;
-  const name = window.prompt("新文件名称(写入存档文件夹):", "New Map");
-  if (!name || !name.trim()) return;
-  const fname = name.trim();
+  const r = await askNewLevel({ title: "新建地图文件", withFileName: true, defFile: "New Map", defName: "", w: 30, h: 20 });
+  if (!r) return;
+  const fname = (r.fileName || "").trim();
+  if (!fname) { ED.status("文件名不能为空"); return; }
   try {
-    const bytes = F.createNewFile({ fileName: fname });
+    const bytes = F.createNewFile({ fileName: fname, w: r.w, h: r.h });
     const fh = await state.dirHandle.getFileHandle(fname, { create: true });
     const w = await fh.createWritable();
     await w.write(bytes);
@@ -566,7 +631,7 @@ async function newFile() {
       return;
     }
     await connectDir(state.dirHandle, state.folderName);
-    ED.status(`已新建「${fname}」`);
+    ED.status(`已新建「${fname}」(${r.w}×${r.h}${r.name ? ",关卡名 " + r.name : ""})`);
   } catch (err) {
     showError("新建文件失败:" + (err && err.message ? err.message : err));
   }
@@ -1191,7 +1256,14 @@ window.addEventListener("resize", scheduleRender);
   // URL 参数 ?demo=1 → 自动加载演示快照(无头测试/离线预览);&edit=1 → 自动进编辑模式
   const params = new URLSearchParams(location.search);
   autoEditRequested = params.get("edit") === "1";
-  if (params.get("demo") === "1") { loadDemo(); return; }
+  if (params.get("demo") === "1") {
+    loadDemo();
+    // &nl=1 → 自动弹出新建关卡设置(无头截图用)
+    if (params.get("nl") === "1") {
+      setTimeout(() => askNewLevel({ title: "新建地图文件", withFileName: true, defFile: "New Map", w: 30, h: 20 }), 300);
+    }
+    return;
+  }
 
   // 恢复上次记住的文件夹
   if (window.BBTStore.hasFSAccess()) {
