@@ -1306,7 +1306,7 @@ async function connectDir(dir, folderName) {
 async function loadDemo() {
   folderStatus.textContent = "加载演示快照…";
   try {
-    const idx = await (await fetch("demo/index.json")).json();
+    const idx = await (await fetch("demo/index.json?v=" + (window.BBT_VER || ""))).json();
     const entries = [];
     for (const f of idx.files) {
       const buf = await (await fetch("demo/" + encodeURIComponent(f.name))).arrayBuffer();

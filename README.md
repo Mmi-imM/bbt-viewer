@@ -21,7 +21,7 @@ BattleBlock Theater 自制地图(Steam 存档文件夹内的无扩展名地图�
 
 ### 离线演示
 
-`index.html?demo=1&edit=1` 自动加载内置演示快照(17 个真实存档文件),
+`index.html?demo=1&edit=1` 自动加载内置演示快照(示例关卡 cat's world),
 用于预览效果,不写盘。加 `&anim=0` 可强制关闭方块动画(全静态贴图)。
 
 ## 功能
@@ -52,13 +52,13 @@ BattleBlock Theater 自制地图(Steam 存档文件夹内的无扩展名地图�
 
 ## 开发
 
-```
-node tests/roundtrip.mjs   # 格式往返(17 文件逐字节)
-node tests/editor.mjs      # 编辑器逻辑
-node tests/selection.mjs   # 选择模式事件流(无头 DOM)
-node tests/levels.mjs      # 关卡管理 / 新建文件
-```
+`tools/` 只保留数据管线:
 
-设计文档:`docs/plans/`(格式逆向细节与各阶段记录)。
+- `gen_blocks.mjs` — 生成 `web/js/blocks.js`(方块元数据;素材表来自 JoshuaBragg table.html,MIT)
+- `assets_gen.py` — 生成 `web/js/assets.js`(色板 + 关卡/主题背景映射)
+- `baf.js` — Node 侧 BAF 容器解析(zlib + DDS/DXT5 → PNG),离线出图用
+- `anim_map.json` — 人工固化的方块动画帧段映射
+- `make_demo.mjs` — 从 Steam 存档目录复制地图到 `web/demo/`
+- `serve.py` — 本地 no-store 静态服务器(`python tools\serve.py 8765`)
 
 方块贴图素材来自 JoshuaBragg 的素材包(MIT)。
