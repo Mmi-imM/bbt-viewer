@@ -17,7 +17,7 @@ function check(name, cond) {
 }
 
 // ---------- DOM stub ----------
-const listeners = { canvas: {}, window: {} };
+const listeners = { canvas: {}, window: {}, el: {} };
 
 function makeEl(id) {
   const el = {
@@ -30,7 +30,10 @@ function makeEl(id) {
       toggle(c, f) { f === undefined ? (this._s.has(c) ? this._s.delete(c) : this._s.add(c)) : (f ? this._s.add(c) : this._s.delete(c)); },
       contains(c) { return this._s.has(c); },
     },
-    addEventListener(t, fn) { (listeners.canvas[t] ||= []).push(fn); },
+    addEventListener(t, fn) {
+      (listeners.canvas[t] ||= []).push(fn);
+      ((listeners.el[id] ||= {})[t] ||= []).push(fn);   // P5.4:按元素区分(新按钮不再抢占 index 0)
+    },
     removeEventListener() {},
     setAttribute(k, v) { (this.attrs ||= {})[k] = String(v); },
     getAttribute(k) { return this.attrs?.[k] ?? null; },
@@ -146,31 +149,31 @@ check("进入选择模式", state.selMode === true);
 
 // 1) 点击单选:mousedown+mouseup 同一格
 state.hover = { c: 2, r: 2 };
-(listeners.canvas.mousedown[0])({ button: 0, ctrlKey: false, clientX: 0, clientY: 0 });
+(listeners.el.view.mousedown[0])({ button: 0, ctrlKey: false, clientX: 0, clientY: 0 });
 check("mousedown 建立 selDrag", !!state.selDrag && !state.selDrag.moved);
 (listeners.window.mouseup[0])({});
 check("点击单选 1 格", state.sel.size === 1 && state.sel.has(2 * 4096 + 2));
 
 // 2) 普通点击另一格 → 替换(不累加)
 state.hover = { c: 5, r: 3 };
-(listeners.canvas.mousedown[0])({ button: 0, ctrlKey: false });
+(listeners.el.view.mousedown[0])({ button: 0, ctrlKey: false });
 (listeners.window.mouseup[0])({});
 check("普通点击替换选区", state.sel.size === 1 && state.sel.has(5 * 4096 + 3));
 
 // 3) Ctrl+点击加选
 state.hover = { c: 5, r: 3 };
-(listeners.canvas.mousedown[0])({ button: 0, ctrlKey: true });
+(listeners.el.view.mousedown[0])({ button: 0, ctrlKey: true });
 (listeners.window.mouseup[0])({});
 check("Ctrl+点击同一格 → 反选(取消)", state.sel.size === 0);
 
 state.hover = { c: 6, r: 4 };
-(listeners.canvas.mousedown[0])({ button: 0, ctrlKey: true });
+(listeners.el.view.mousedown[0])({ button: 0, ctrlKey: true });
 (listeners.window.mouseup[0])({});
 check("Ctrl+点击新格 → 加选", state.sel.size === 1 && state.sel.has(6 * 4096 + 4));
 
 // 4) 框选:位移 <2 格仍算点击(阈值 SEL_DRAG_MIN=2)
 state.hover = { c: 6, r: 4 };
-(listeners.canvas.mousedown[0])({ button: 0, ctrlKey: false });
+(listeners.el.view.mousedown[0])({ button: 0, ctrlKey: false });
 state.hover = { c: 7, r: 4 };                     // 差 1 格 → 未达阈值
 state.selDrag.cur = { c: 7, r: 4 };
 (listeners.window.mouseup[0])({});
@@ -178,7 +181,7 @@ check("拖拽 1 格未达阈值 → 视为点击替换", state.sel.size === 1 &&
 
 // 5) 框选:位移 ≥2 格(mousemove 会同时更新 cur 与 moved 标志)
 state.hover = { c: 3, r: 3 };
-(listeners.canvas.mousedown[0])({ button: 0, ctrlKey: false });
+(listeners.el.view.mousedown[0])({ button: 0, ctrlKey: false });
 state.selDrag.cur = { c: 6, r: 5 };               // 4×3 矩形,越过阈值
 state.selDrag.moved = true;
 (listeners.window.mouseup[0])({});

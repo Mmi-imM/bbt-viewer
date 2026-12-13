@@ -61,6 +61,14 @@ const lpMode = document.getElementById("lp-mode");
 const lpTime = document.getElementById("lp-time");
 const lpRole = document.getElementById("lp-role");
 
+// ---------- P5.4:说明窗 ----------
+const btnHelp = document.getElementById("btn-help");
+const helpModal = document.getElementById("help-modal");
+const hideHelp = () => { helpModal.hidden = true; };
+btnHelp.addEventListener("click", () => { helpModal.hidden = false; });
+document.getElementById("help-close").addEventListener("click", hideHelp);
+helpModal.addEventListener("mousedown", (e) => { if (e.target === helpModal) hideHelp(); });
+
 // 模式下拉(0-8)
 (ASSETS.gameModes || []).forEach((m, i) => {
   const o = document.createElement("option");
@@ -1123,6 +1131,11 @@ canvas.addEventListener("mouseleave", () => {
 const DIR_BY_KEY = { ArrowUp: "up", ArrowRight: "right", ArrowDown: "down", ArrowLeft: "left" };
 
 window.addEventListener("keydown", (e) => {
+  // P5.4:说明窗打开时 ESC 关闭,其余按键不透传给编辑器
+  if (!helpModal.hidden) {
+    if (e.key === "Escape") { e.preventDefault(); hideHelp(); }
+    return;
+  }
   if (!state.entries.length) return;
 
   // ---- 编辑模式按键 ----
@@ -1151,15 +1164,14 @@ window.addEventListener("keydown", (e) => {
       }
       return;
     }
-    // E/Q 变体
-    if (e.key === "e" || e.key === "E") { e.preventDefault(); ED.cycleVariant(1); return; }
-    if (e.key === "q" || e.key === "Q") { e.preventDefault(); ED.cycleVariant(-1); return; }
-    // P5.2 Z/C 切换分类页,A/D 在当前分类内循环方块(仅无修饰键)
+    // P5.4 Z/C 换变体,Q/E 切换分类页,A/D 在当前分类内循环(仅无修饰键)
     if (!e.ctrlKey && !e.metaKey && !e.altKey &&
-        "zcadZCAD".includes(e.key) && e.key.length === 1) {
+        "zcadZCADqeQE".includes(e.key) && e.key.length === 1) {
       const lk = e.key.toLowerCase();
-      if (lk === "z") { e.preventDefault(); ED.cycleCategory(-1); return; }
-      if (lk === "c") { e.preventDefault(); ED.cycleCategory(1); return; }
+      if (lk === "z") { e.preventDefault(); ED.cycleVariant(-1); return; }
+      if (lk === "c") { e.preventDefault(); ED.cycleVariant(1); return; }
+      if (lk === "q") { e.preventDefault(); ED.cycleCategory(-1); return; }
+      if (lk === "e") { e.preventDefault(); ED.cycleCategory(1); return; }
       if (lk === "a") { e.preventDefault(); ED.cycleSelection(-1); return; }
       if (lk === "d") { e.preventDefault(); ED.cycleSelection(1); return; }
     }

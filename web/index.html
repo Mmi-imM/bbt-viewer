@@ -20,6 +20,7 @@
     <button id="btn-save" hidden title="把改动写回文件(自动备份到 bbt-backups/)">💾 保存</button>
     <button id="btn-edit" hidden title="切换编辑模式(可写文件夹或演示快照可用)">✏️ 编辑</button>
     <button id="btn-anim" aria-pressed="true" title="切换方块动画(开=游戏帧循环动画;关=静态贴图,适合低配机器或大地图)">🌀 动画</button>
+    <button id="btn-help" title="功能清单与快捷键说明">❓ 说明</button>
   </header>
   <aside id="sidebar">
     <div id="sidebar-header">
@@ -54,7 +55,7 @@
     </div>
     <div id="tooltip"></div>
     <div id="hint">滚轮缩放 · 拖拽平移 · [ / ] 切换关卡 · PageUp/PageDown 切换文件</div>
-    <div id="hint-edit" hidden>左键放置 · 右键擦除 · 方向键换方向 · E/Q 换变体 · TAB 吸管 · B 橡皮 · T 选择模式 · Ctrl+C/X/V 复制剪切粘贴 · Ctrl+Z/Y 撤销重做 · 中键平移</div>
+    <div id="hint-edit" hidden>左键放置 · 右键擦除 · 方向键换方向 · Z/C 换变体 · Q/E 换分类 · A/D 选方块 · TAB 吸管 · B 橡皮 · T 选择模式 · Ctrl+C/X/V 复制剪切粘贴 · Ctrl+Z/Y 撤销重做 · 中键平移</div>
     <div id="confirm-modal" hidden>
       <div class="cm-box">
         <div id="cm-msg"></div>
@@ -98,17 +99,57 @@
       <div>释放以载入地图文件夹</div>
     </div>
     <div id="error" hidden></div>
+    <div id="help-modal" hidden>
+      <div class="cm-box help-box">
+        <div class="help-head">
+          <span class="help-title">🎭 功能与快捷键说明</span>
+          <button id="help-close" title="关闭(ESC)">×</button>
+        </div>
+        <div class="help-body">
+          <h4>功能清单</h4>
+          <ul>
+            <li><b>浏览</b>:点击「选择存档文件夹」或直接拖入 Steam 的 <code>remote</code> 文件夹,左侧列出全部自制地图,点击即可只读查看。</li>
+            <li><b>编辑</b>:点「✏️ 编辑」进入——左键放置、右键擦除、B 切换橡皮、TAB 吸管吸取方块、T 进入框选模式(可复制/剪切/粘贴)。</li>
+            <li><b>关卡属性</b>:可写文件夹中可修改关卡名称、游戏模式、限时。</li>
+            <li><b>文件</b>:「＋ 新建文件」建地图文件,编辑模式可新建关卡;「💾 保存」写回文件并自动备份 .bak 到 bbt-backups/。</li>
+            <li><b>动画</b>:「🌀 动画」开关方块帧动画(设置会记住;关闭后全部静态贴图,适合大地图)。</li>
+            <li><b>特殊方块表现</b>:弹簧绘制时压在下方半格(与游戏一致);假砖/隐藏砖/草莓砖等每 2 秒闪烁;检查点在上格显示旗帜。</li>
+          </ul>
+          <h4>快捷键 — 导航(随时可用)</h4>
+          <table class="help-keys">
+            <tr><td><kbd>滚轮</kbd></td><td>缩放</td></tr>
+            <tr><td><kbd>拖拽</kbd> / <kbd>中键</kbd></td><td>平移画布</td></tr>
+            <tr><td><kbd>[</kbd> <kbd>]</kbd> 或 <kbd>←</kbd> <kbd>→</kbd></td><td>切换关卡</td></tr>
+            <tr><td><kbd>PgUp</kbd> <kbd>PgDn</kbd></td><td>切换文件</td></tr>
+          </table>
+          <h4>快捷键 — 编辑模式</h4>
+          <table class="help-keys">
+            <tr><td><kbd>Z</kbd> <kbd>C</kbd></td><td>换方块变体(方向)</td></tr>
+            <tr><td><kbd>Q</kbd> <kbd>E</kbd></td><td>切换调色板分类页签</td></tr>
+            <tr><td><kbd>A</kbd> <kbd>D</kbd></td><td>当前分类内循环方块(跳过同贴图方块)</td></tr>
+            <tr><td><kbd>方向键</kbd></td><td>直接设置方块方向(有方向家族的方块)</td></tr>
+            <tr><td><kbd>B</kbd></td><td>切换橡皮</td></tr>
+            <tr><td><kbd>TAB</kbd></td><td>吸管(吸取悬停格方块)</td></tr>
+            <tr><td><kbd>T</kbd></td><td>切换选择(框选)模式</td></tr>
+            <tr><td><kbd>Del</kbd> / <kbd>Backspace</kbd></td><td>擦除悬停格</td></tr>
+            <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd> <kbd>X</kbd> <kbd>V</kbd></td><td>复制 / 剪切 / 粘贴</td></tr>
+            <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd></td><td>撤销 / 重做</td></tr>
+          </table>
+          <p class="help-sub">选择模式下:左键拖拽框选,Ctrl+点击 加选/反选。</p>
+        </div>
+      </div>
+    </div>
   </main>
 </div>
 <!-- 改动任一 web 脚本后,同步提升此版本号以防浏览器缓存旧文件 -->
-<script>window.BBT_VER = "a2c29f6";</script>
-<script src="blocknames.js?v=a2c29f6"></script>
-<script src="js/assets.js?v=a2c29f6"></script>
-<script src="js/blocks.js?v=a2c29f6"></script>
-<script src="js/anim.js?v=a2c29f6"></script>
-<script src="js/format.js?v=a2c29f6"></script>
-<script src="js/store.js?v=a2c29f6"></script>
-<script src="js/editor.js?v=a2c29f6"></script>
-<script src="app.js?v=a2c29f6"></script>
+<script>window.BBT_VER = "p54";</script>
+<script src="blocknames.js?v=p54"></script>
+<script src="js/assets.js?v=p54"></script>
+<script src="js/blocks.js?v=p54"></script>
+<script src="js/anim.js?v=p54"></script>
+<script src="js/format.js?v=p54"></script>
+<script src="js/store.js?v=p54"></script>
+<script src="js/editor.js?v=p54"></script>
+<script src="app.js?v=p54"></script>
 </body>
 </html>
