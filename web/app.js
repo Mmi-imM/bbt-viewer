@@ -177,7 +177,10 @@ async function saveAll() {
 btnSave.addEventListener("click", saveAll);
 
 // ---------- 选择模式(P2.2):框选/复制/剪切/粘贴 ----------
-const selKey = (c, r) => c + ":" + r;
+// 选区键:数字编码 c*4096+r(关卡宽 ≤40,渲染热路径避免字符串 split)
+const selKey = (c, r) => c * 4096 + r;
+const selC = (k) => Math.floor(k / 4096);
+const selR = (k) => k % 4096;
 
 function setSelMode(on) {
   state.selMode = on && state.edit;
@@ -195,25 +198,38 @@ function setSelMode(on) {
   scheduleRender();
 }
 
+// 拖拽阈值:位移不足 2 格视为"点击",走单选/加选逻辑而非框选
+const SEL_DRAG_MIN = 2;
+
 function commitSelRect() {
   const d = state.selDrag;
   state.selDrag = null;
   if (!d) return;
+  if (!d.moved) {                       // 其实是单击:单选( Ctrl 则加/减选)
+    toggleSelCell(d.cur.c, d.cur.r, d.additive);
+    return;
+  }
   const c0 = Math.min(d.anchor.c, d.cur.c), c1 = Math.max(d.anchor.c, d.cur.c);
   const r0 = Math.min(d.anchor.r, d.cur.r), r1 = Math.max(d.anchor.r, d.cur.r);
   if (!d.additive) state.sel.clear();
+  const before = state.sel.size;
   for (let r = r0; r <= r1; r++)
     for (let c = c0; c <= c1; c++)
       state.sel.add(selKey(c, r));
-  if (state.sel.size) ED.status(`已选 ${state.sel.size} 格(Ctrl+C 复制)`);
+  const added = state.sel.size - before;
+  ED.status(added > 0
+    ? `框选新增 ${added} 格,共选 ${state.sel.size} 格(Ctrl+C 复制)`
+    : `选区未变化(共 ${state.sel.size} 格)`);
   scheduleRender();
 }
 
 function toggleSelCell(c, r, additive) {
   const k = selKey(c, r);
-  if (!additive) state.sel.clear();
-  if (state.sel.has(k)) state.sel.delete(k);
+  if (!additive) state.sel.clear();     // 普通点击:清空后只选这一格
+  const had = state.sel.has(k);
+  if (had) state.sel.delete(k);
   else state.sel.add(k);
+  ED.status(`${had ? "取消" : "选中"} (${c}, ${r}),当前共选 ${state.sel.size} 格`);
   scheduleRender();
 }
 
@@ -224,7 +240,7 @@ function copySelection(cut) {
   if (!state.sel.size) { ED.status("先用选择模式选中方块(按 T)"); return; }
   let c0 = Infinity, r0 = Infinity, c1 = -Infinity, r1 = -Infinity;
   for (const k of state.sel) {
-    const [c, r] = k.split(":").map(Number);
+    const c = selC(k), r = selR(k);
     c0 = Math.min(c0, c); r0 = Math.min(r0, r);
     c1 = Math.max(c1, c); r1 = Math.max(r1, r);
   }
@@ -242,11 +258,11 @@ function copySelection(cut) {
     ED.beginStroke(state.fileIdx, state.levelIdx);
     let n = 0;
     for (const k of state.sel) {
-      const [c, r] = k.split(":").map(Number);
+      const c = selC(k), r = selR(k);
       if (lv.grid[r * lv.w + c]) { lv.grid[r * lv.w + c] = 0; n++; }
     }
     ED.endStroke(state.fileIdx, state.levelIdx);
-    if (n) { markDirty(state.fileIdx); scheduleRender(); }
+    if (n) { markDirty(state.fileIdx); bumpGrid(); scheduleRender(); }
   }
   ED.status(`${cut ? "剪切" : "复制"} ${cells.length} 格,到空地 Ctrl+V 粘贴`);
 }
@@ -279,6 +295,7 @@ async function pasteClipboard() {
     }
     ED.endStroke(state.fileIdx, state.levelIdx);
     markDirty(state.fileIdx);
+    bumpGrid();
     // 粘贴结果成为新选区,方便连续移动
     state.sel = new Set(pasted);
     ED.status(`已粘贴 ${pasted.length} 格`);
@@ -341,12 +358,17 @@ function updateUndoBtns() {
 window.BBTAppState = {
   undoCurrent() { return ED.undo(state.fileIdx, state.levelIdx); },
   redoCurrent() { return ED.redo(state.fileIdx, state.levelIdx); },
+  // 无头测试钩子(tests/selection.mjs)
+  _state: state,
+  _setSelMode: setSelMode, _commitSelRect: commitSelRect, _toggleSelCell: toggleSelCell,
+  _copySelection: copySelection, _pasteClipboard: pasteClipboard,
+  _loadLevel: loadLevel, _render: render,
 };
 
 // 编辑器 → app 钩子
 ED.bind(() => currentLevel(), {
   onDirty: (fi) => { markDirty(fi); },
-  onRender: () => { updateUndoBtns(); scheduleRender(); },
+  onRender: () => { bumpGrid(); updateUndoBtns(); scheduleRender(); },
   onToggleSel: () => setSelMode(!state.selMode),
 });
 
@@ -414,7 +436,7 @@ function topPad() {
 function fitView() {
   const lv = currentLevel();
   if (!lv) return;
-  const rect = canvas.getBoundingClientRect();
+  const rect = canvasRect();
   const pad = topPad();
   const lw = lv.w * CELL_W, lh = lv.h * CELL_H;
   const availH = Math.max(80, rect.height - pad);
@@ -433,54 +455,77 @@ function scheduleRender() {
   requestAnimationFrame(() => { renderQueued = false; render(); });
 }
 
-function render() {
-  const dpr = window.devicePixelRatio || 1;
-  const rect = canvas.getBoundingClientRect();
-  const W = Math.max(1, Math.round(rect.width * dpr));
-  const H = Math.max(1, Math.round(rect.height * dpr));
-  if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, rect.width, rect.height);
+let cachedRect = null;             // 每帧缓存 canvas 位置(避免 mousemove 强制回流)
+function canvasRect() {
+  if (!cachedRect) cachedRect = canvas.getBoundingClientRect();
+  return cachedRect;
+}
+window.addEventListener("scroll", () => { cachedRect = null; }, true);
+window.addEventListener("resize", () => { cachedRect = null; });
 
-  const lv = currentLevel();
-  if (!lv) return;
+// ---------- 静态地图缓存(天空/背景/方块整体画到离屏画布) ----------
+// 相机平移/缩放或网格改动时才失效;悬停框、选择高亮等每帧叠在最上层。
+const mapCache = {
+  canvas: document.createElement("canvas"),
+  ctx: null,
+  key: "",                // 内容指纹:相机+关卡+网格版本+资源就绪度
+  lvRef: null,            // 缓存对应的关卡对象
+  gridVer: -1,            // 网格版本(loadLevel/mutate 时递增)
+  ready: 0,               // 贴图就绪计数(资源异步加载完后需重绘)
+};
+mapCache.ctx = mapCache.canvas.getContext("2d");
 
+let gridVersion = 0;      // 全局:任何影响像素的改动都递增
+function bumpGrid() { gridVersion++; }
+
+function invalidateMapCache() { bumpGrid(); }
+
+// 把天空/背景/方块画进离屏画布(只在缓存失效时执行一次)
+function buildMapCache(lv, rect) {
   const { x, y, scale } = state.cam;
   const pad = topPad();
-  const lw = lv.w * CELL_W, lh = lv.h * CELL_H;
-  const lx = -x * scale, ly = pad - y * scale;       // 地图左上角(屏幕坐标)
-  const lws = lw * scale, lhs = lh * scale;
-
-  // 1) 天空渐变(skyColour 索引 → 平均色表)
-  const skyIdx = lv.params[2];
-  const sky = (skyIdx >= 0 && skyIdx < ASSETS.sky.length) ? ASSETS.sky[skyIdx] : "#7d9ab5";
-  const grad = ctx.createLinearGradient(0, ly, 0, ly + lhs);
-  grad.addColorStop(0, shade(sky, 0.8));
-  grad.addColorStop(1, shade(sky, 1.2));
-  ctx.fillStyle = grad;
-  ctx.fillRect(lx, ly, lws, lhs);
-
-  // 2) 背景图(bgStyle 索引 → images.txt 0x110+ 映射)
-  const bgIdx = lv.params[3];
-  const bgPath = (bgIdx >= 0 && bgIdx < ASSETS.bg.length) ? ASSETS.bg[bgIdx] : "";
-  const bg = getBg(bgPath || null);
-  if (bg && bg.state === "ok") ctx.drawImage(bg.img, lx, ly, lws, lhs);
-
-  // 3) 特殊背景(specialBG 索引 → images.txt 0x130+ 映射)
-  const sbgIdx = lv.params[5];
-  const sbgPath = (sbgIdx >= 0 && sbgIdx < ASSETS.sbg.length) ? ASSETS.sbg[sbgIdx] : "";
-  if (sbgPath && sbgPath !== "res/bgSprites/bg.png") {
-    const sbg = getBg(sbgPath);
-    if (sbg && sbg.state === "ok") ctx.drawImage(sbg.img, lx, ly, lws, lhs);
-  }
-
-  // 4) 方块(视口裁剪)
+  const dpr = window.devicePixelRatio || 1;
   const cw = CELL_W * scale, chh = CELL_H * scale;
+  const lw = lv.w * CELL_W, lh = lv.h * CELL_H;
   const c0 = clamp(Math.floor(x / CELL_W), 0, lv.w - 1);
   const r0 = clamp(Math.floor(y / CELL_H), 0, lv.h - 1);
   const c1 = clamp(Math.ceil((x + rect.width / scale) / CELL_W), 0, lv.w - 1);
   const r1 = clamp(Math.ceil((y + rect.height / scale) / CELL_H), 0, lv.h - 1);
 
+  const mc = mapCache.canvas, mctx = mapCache.ctx;
+  const W = Math.max(1, Math.round(rect.width * dpr));
+  const H = Math.max(1, Math.round(rect.height * dpr));
+  if (mc.width !== W || mc.height !== H) { mc.width = W; mc.height = H; }
+  mctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  mctx.clearRect(0, 0, rect.width, rect.height);
+
+  const lx = -x * scale, ly = pad - y * scale;
+  const lws = lw * scale, lhs = lh * scale;
+
+  // 1) 天空渐变
+  const skyIdx = lv.params[2];
+  const sky = (skyIdx >= 0 && skyIdx < ASSETS.sky.length) ? ASSETS.sky[skyIdx] : "#7d9ab5";
+  const grad = mctx.createLinearGradient(0, ly, 0, ly + lhs);
+  grad.addColorStop(0, shade(sky, 0.8));
+  grad.addColorStop(1, shade(sky, 1.2));
+  mctx.fillStyle = grad;
+  mctx.fillRect(lx, ly, lws, lhs);
+
+  // 2) 背景图
+  const bgIdx = lv.params[3];
+  const bgPath = (bgIdx >= 0 && bgIdx < ASSETS.bg.length) ? ASSETS.bg[bgIdx] : "";
+  const bg = getBg(bgPath || null);
+  if (bg && bg.state === "ok") mctx.drawImage(bg.img, lx, ly, lws, lhs);
+
+  // 3) 特殊背景
+  const sbgIdx = lv.params[5];
+  const sbgPath = (sbgIdx >= 0 && sbgIdx < ASSETS.sbg.length) ? ASSETS.sbg[sbgIdx] : "";
+  if (sbgPath && sbgPath !== "res/bgSprites/bg.png") {
+    const sbg = getBg(sbgPath);
+    if (sbg && sbg.state === "ok") mctx.drawImage(sbg.img, lx, ly, lws, lhs);
+  }
+
+  // 4) 方块(视口裁剪)
   for (let r = r0; r <= r1; r++) {
     const rowOff = r * lv.w;
     const sy = (r * CELL_H - y) * scale + pad;
@@ -490,18 +535,62 @@ function render() {
       const sx = (c * CELL_W - x) * scale;
       const s = getSprite(id);
       if (s.state === "ok") {
-        ctx.drawImage(s.img, sx, sy, cw, chh);
+        mctx.drawImage(s.img, sx, sy, cw, chh);
       } else if (s.state === "fail") {
-        ctx.fillStyle = "#e05a8a";
-        ctx.fillRect(sx, sy, cw, chh);
+        mctx.fillStyle = "#e05a8a";
+        mctx.fillRect(sx, sy, cw, chh);
       }
     }
   }
 
   // 5) 地图边框
-  ctx.strokeStyle = "rgba(255,255,255,0.28)";
-  ctx.lineWidth = 1;
-  ctx.strokeRect(lx + 0.5, ly + 0.5, lws - 1, lhs - 1);
+  mctx.strokeStyle = "rgba(255,255,255,0.28)";
+  mctx.lineWidth = 1;
+  mctx.strokeRect(lx + 0.5, ly + 0.5, lws - 1, lhs - 1);
+
+  mapCache.key = cacheKey(lv, rect);
+  mapCache.lvRef = lv;
+  mapCache.gridVer = gridVersion;
+}
+
+// 缓存指纹:关卡尺寸 + 相机 + 视口 + 网格版本 + 贴图加载状态
+function cacheKey(lv, rect) {
+  const { x, y, scale } = state.cam;
+  let spriteState = 1;
+  for (const s of spriteCache.values())
+    spriteState = (spriteState * 31 + (s.state === "ok" ? 1 : s.state === "fail" ? 2 : 0)) | 0;
+  let bgState = 1;
+  for (const s of bgCache.values())
+    bgState = (bgState * 31 + (s.state === "ok" ? 1 : 0)) | 0;
+  return [lv.w, lv.h, x.toFixed(2), y.toFixed(2), scale.toFixed(4),
+    Math.round(rect.width), Math.round(rect.height),
+    gridVersion, spriteState, bgState, topPad()].join("|");
+}
+
+function render() {
+  const dpr = window.devicePixelRatio || 1;
+  const rect = canvasRect();
+  const W = Math.max(1, Math.round(rect.width * dpr));
+  const H = Math.max(1, Math.round(rect.height * dpr));
+  if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, rect.width, rect.height);
+
+  const lv = currentLevel();
+  if (!lv) return;
+
+  // 静态层(天空/背景/方块):命中缓存则整张贴图,否则重建一次
+  if (mapCache.key !== cacheKey(lv, rect) || mapCache.lvRef !== lv) buildMapCache(lv, rect);
+  ctx.drawImage(mapCache.canvas, 0, 0, mapCache.canvas.width, mapCache.canvas.height,
+    0, 0, rect.width, rect.height);
+
+  const { x, y, scale } = state.cam;
+  const pad = topPad();
+  const cw = CELL_W * scale, chh = CELL_H * scale;
+  const c0 = clamp(Math.floor(x / CELL_W), 0, lv.w - 1);
+  const r0 = clamp(Math.floor(y / CELL_H), 0, lv.h - 1);
+  const c1 = clamp(Math.ceil((x + rect.width / scale) / CELL_W), 0, lv.w - 1);
+  const r1 = clamp(Math.ceil((y + rect.height / scale) / CELL_H), 0, lv.h - 1);
 
   // 6) 编辑模式:悬停选择框 + 选中方块虚影
   if (state.hover && state.edit) {
@@ -530,7 +619,7 @@ function render() {
     ctx.strokeStyle = "#f0c33c";
     ctx.lineWidth = 1;
     for (const k of state.sel) {
-      const [c, r] = k.split(":").map(Number);
+      const c = selC(k), r = selR(k);
       if (c < c0 || c > c1 || r < r0 || r > r1) continue;
       const { sx, sy } = cellXY(c, r);
       ctx.fillRect(sx, sy, cw, chh);
@@ -567,7 +656,7 @@ function render() {
 // ---------- 交互:缩放 ----------
 canvas.addEventListener("wheel", (e) => {
   e.preventDefault();
-  const rect = canvas.getBoundingClientRect();
+  const rect = canvasRect();
   const pad = topPad();
   const mx = e.clientX - rect.left, my = e.clientY - rect.top - pad;
   const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
@@ -589,13 +678,14 @@ canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 
 canvas.addEventListener("mousedown", (e) => {
   if (state.edit && (e.button === 0 || e.button === 2)) {
-    // 选择模式:Ctrl+左键=单格加/减选;左键拖拽=框选;右键仍为擦除
+    // 选择模式:左键=单选/Ctrl 加选起点 + 拖拽框选;右键仍为擦除
     if (state.selMode && e.button === 0 && state.hover) {
-      if (e.ctrlKey || e.metaKey) {
-        toggleSelCell(state.hover.c, state.hover.r, true);
-        return;
-      }
-      state.selDrag = { anchor: { ...state.hover }, cur: { ...state.hover }, additive: false };
+      state.selDrag = {
+        anchor: { ...state.hover },
+        cur: { ...state.hover },
+        additive: !!(e.ctrlKey || e.metaKey),
+        moved: false,
+      };
       return;
     }
     // 编辑模式:左键按当前工具、右键擦除,开始笔画
@@ -611,7 +701,7 @@ canvas.addEventListener("mousedown", (e) => {
   canvas.classList.add("grabbing");
 });
 
-window.addEventListener("mouseup", (e) => {
+window.addEventListener("mouseup", () => {
   if (state.selDrag) commitSelRect();
   if (state.stroke) ED.endStroke(state.fileIdx, state.levelIdx);
   state.dragging = false;
@@ -644,15 +734,21 @@ function applyStrokeAtHover() {
 }
 
 canvas.addEventListener("mousemove", (e) => {
-  const rect = canvas.getBoundingClientRect();
+  const rect = canvasRect();
   const mx = e.clientX - rect.left, my = e.clientY - rect.top;
 
   // 悬停格子
   state.hover = cellFromMouse(mx, my);
-  const changed = true;   // 笔画期间也需重绘
 
   if (state.selDrag && state.hover) {
-    state.selDrag.cur = { ...state.hover };
+    const d = state.selDrag;
+    d.cur = { ...state.hover };
+    if (!d.moved && (d.cur.c !== d.anchor.c || d.cur.r !== d.anchor.r)) {
+      if (Math.abs(d.cur.c - d.anchor.c) >= SEL_DRAG_MIN ||
+          Math.abs(d.cur.r - d.anchor.r) >= SEL_DRAG_MIN) {
+        d.moved = true;                 // 位移超过阈值才算框选
+      }
+    }
   }
 
   if (state.stroke) {
@@ -680,7 +776,7 @@ canvas.addEventListener("mousemove", (e) => {
     tooltip.style.display = "none";
   }
 
-  if (state.dragging || state.stroke || changed) scheduleRender();
+  scheduleRender();
 });
 
 canvas.addEventListener("mouseleave", () => {
