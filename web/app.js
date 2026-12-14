@@ -670,20 +670,37 @@ function blinkDisplayId(id) {
 // P5.2 弹簧(100-105):游戏内表现为与下方方块重叠半格 → 贴图整体下移半格绘制。
 const isSpringId = (id) => id >= 100 && id <= 105;
 
+// 贴图略超出格子边缘，格子中心、地图布局和编辑坐标保持一致。
+function tilePaintMetrics(cw, chh) {
+  const extra = 0.05;
+  return {
+    width: cw * (1 + extra),
+    height: chh * (1 + extra),
+    insetX: cw * extra / 2,
+    insetY: chh * extra / 2,
+  };
+}
+
 function drawCellSprite(c2, id, sx, sy, cw, chh, lv = currentLevel()) {
+  const cellHeight = chh;
+  const paint = tilePaintMetrics(cw, chh);
+  sx -= paint.insetX;
+  sy -= paint.insetY;
+  cw = paint.width;
+  chh = paint.height;
   if (isCheckpointId(id)) {
     const base = getSprite(CP_BASE_ID);
     if (!drawThemeCube(c2, CP_BASE_ID, lv, sx, sy, cw, chh) && base && base.state === "ok")
       c2.drawImage(base.img, sx, sy, cw, chh);
     if (lv && PARTS.draw(c2, id, sx, sy, cw, chh, partsTheme(lv), performance.now(), ANIM)) return base;
     const flag = getSprite(id);
-    if (flag && flag.state === "ok") c2.drawImage(flag.img, sx, sy - chh, cw, chh);
+    if (flag && flag.state === "ok") c2.drawImage(flag.img, sx, sy - cellHeight, cw, chh);
     return base;
   }
   id = blinkDisplayId(id);
   if (lv && PARTS.has(id) && PARTS.draw(c2, id, sx, sy, cw, chh, partsTheme(lv), performance.now(), ANIM))
     return { state: "ok" };
-  const yOff = isSpringId(id) ? chh / 2 : 0;
+  const yOff = isSpringId(id) ? cellHeight / 2 : 0;
   const e = animEntryFor(id);
   if (e) {
     const fs = ANIM.frameState(e);
@@ -1371,50 +1388,51 @@ function buildMapCache(lv, rect, time, partsKey) {
 
   const theme = partsTheme(lv);
   const drawnParts = new Set();
+  const { width, height, insetX, insetY } = tilePaintMetrics(cw, chh);
   // 4) 方块
   // 4a) 主题立方体:叠压规则 = 上方的压住下方、右边的压住左边
   //     → 从下往上、从左往右画(后画的在上面)
   for (let r = r1; r >= r0; r--) {
     const rowOff = r * lv.w;
-    const sy = (r * CELL_H - y) * scale + pad;
+    const sy = (r * CELL_H - y) * scale + pad - insetY;
     for (let c = c0; c <= c1; c++) {
       const id = lv.grid[rowOff + c];
       if (!id) continue;
-      const sx = (c * CELL_W - x) * scale;
+      const sx = (c * CELL_W - x) * scale - insetX;
       if (isCheckpointId(id)) {
-        if (!drawThemeCube(mctx, CP_BASE_ID, lv, sx, sy, cw, chh, false)) {
+        if (!drawThemeCube(mctx, CP_BASE_ID, lv, sx, sy, width, height, false)) {
           const base = getSprite(CP_BASE_ID);
-          if (base.state === "ok") mctx.drawImage(base.img, sx, sy, cw, chh);
+          if (base.state === "ok") mctx.drawImage(base.img, sx, sy, width, height);
         }
         continue;
       }
       const did = blinkDisplayId(id);
       if (!did) continue;   // P5.2 假砖 27/28 闪烁目标态 = Air(getSprite(0)=null)
-      if (PARTS.draw(mctx, did, sx, sy, cw, chh, theme, time, ANIM)) {
+      if (PARTS.draw(mctx, did, sx, sy, width, height, theme, time, ANIM)) {
         drawnParts.add(rowOff + c);
         continue;
       }
-      if (drawThemeCube(mctx, did, lv, sx, sy, cw, chh, false)) continue;
+      if (drawThemeCube(mctx, did, lv, sx, sy, width, height, false)) continue;
       if (spikeFace(did)) {
         const fallback = getSprite(did);
-        if (fallback.state === "ok") mctx.drawImage(fallback.img, sx, sy, cw, chh);
+        if (fallback.state === "ok") mctx.drawImage(fallback.img, sx, sy, width, height);
         continue;
       }
       // 有立体贴图的方块:动画层没接管时按立方体铺格子
       const ae = animEntryFor(did);
       const animOn = ae && animSheetOk(ae) && !ae.over;
-      if (!animOn) drawCube3d(mctx, did, sx, sy, cw, chh);
+      if (!animOn) drawCube3d(mctx, did, sx, sy, width, height);
     }
   }
 
   // 4b) 其他方块 + 主题方块的内容物(内容物要盖在所有立方体之上)
   for (let r = r0; r <= r1; r++) {
     const rowOff = r * lv.w;
-    const sy = (r * CELL_H - y) * scale + pad;
+    const sy = (r * CELL_H - y) * scale + pad - insetY;
     for (let c = c0; c <= c1; c++) {
       const id = lv.grid[rowOff + c];
       if (!id) continue;
-      const sx = (c * CELL_W - x) * scale;
+      const sx = (c * CELL_W - x) * scale - insetX;
       if (isCheckpointId(id) || drawnParts.has(rowOff + c)) continue;
       const did = blinkDisplayId(id);
       if (!did) continue;
@@ -1423,7 +1441,7 @@ function buildMapCache(lv, rect, time, partsKey) {
         const content = THEME_CONTENT[did];
         if (content) {
           const s = getSprite(content);
-          if (s && s.state === "ok") mctx.drawImage(s.img, sx, sy, cw, chh);
+          if (s && s.state === "ok") mctx.drawImage(s.img, sx, sy, width, height);
         }
         continue;
       }
@@ -1434,10 +1452,10 @@ function buildMapCache(lv, rect, time, partsKey) {
       const s = getSprite(did);
       if (s.state === "ok") {
         // P5.2 弹簧下移半格(与游戏内重叠表现一致)
-        mctx.drawImage(s.img, sx, sy + (isSpringId(did) ? chh / 2 : 0), cw, chh);
+        mctx.drawImage(s.img, sx, sy + (isSpringId(did) ? chh / 2 : 0), width, height);
       } else if (s.state === "fail") {
         mctx.fillStyle = "#e05a8a";
-        mctx.fillRect(sx, sy, cw, chh);
+        mctx.fillRect(sx, sy, width, height);
       }
     }
   }
@@ -1446,15 +1464,15 @@ function buildMapCache(lv, rect, time, partsKey) {
   // 须独立遍历:检查点格可能恰在视口底缘之下(r1+1),而它的旗帜格(r1)仍可见。
   for (let r = Math.max(r0, 1); r <= Math.min(r1 + 1, lv.h - 1); r++) {
     const rowOff = r * lv.w;
-    const sy = ((r - 1) * CELL_H - y) * scale + pad;
+    const sy = ((r - 1) * CELL_H - y) * scale + pad - insetY;
     for (let c = c0; c <= c1; c++) {
       const id = lv.grid[rowOff + c];
       if (!isCheckpointId(id)) continue;
       if (r - 1 < r0) continue;
-      const sx = (c * CELL_W - x) * scale;
-      if (PARTS.draw(mctx, id, sx, sy + chh, cw, chh, theme, time, ANIM)) continue;
+      const sx = (c * CELL_W - x) * scale - insetX;
+      if (PARTS.draw(mctx, id, sx, sy + chh, width, height, theme, time, ANIM)) continue;
       const s = getSprite(id);
-      if (s.state === "ok") mctx.drawImage(s.img, sx, sy, cw, chh);
+      if (s.state === "ok") mctx.drawImage(s.img, sx, sy, width, height);
     }
   }
 
@@ -1526,7 +1544,9 @@ function render() {
   const r1 = clamp(Math.ceil((y + rect.height / scale) / CELL_H), 0, lv.h - 1);
 
   // 5.5) P5 动画层:静态缓存里动画格留空,此处逐帧叠当前帧(视口裁剪)
-  if (ANIM && ANIM.enabled) {    const t = performance.now();
+  if (ANIM && ANIM.enabled) {
+    const t = performance.now();
+    const { width, height, insetX, insetY } = tilePaintMetrics(cw, chh);
     for (let r = r0; r <= r1; r++) {
       const rowOff = r * lv.w;
       const sy = (r * CELL_H - y) * scale + pad;
@@ -1538,7 +1558,7 @@ function render() {
         const fs = ANIM.frameState(e, t);
         if (!fs) continue;
         const sx = (c * CELL_W - x) * scale;
-        ctx.drawImage(fs.img, fs.fi * fs.w, 0, fs.w, fs.h, sx, sy, cw, chh);
+        ctx.drawImage(fs.img, fs.fi * fs.w, 0, fs.w, fs.h, sx - insetX, sy - insetY, width, height);
       }
     }
   }
