@@ -68,6 +68,7 @@
         console.warn(T("[anim] manifest 加载失败(回退静态贴图):"), err);
         anim.ready = true;
         notify();
+        start();
       });
   }
 

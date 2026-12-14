@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /*
- * gen_cube_styles.mjs — 从游戏 Cube.baf 提取 17 种方块样式(每帧 128x128)为 PNG。
- * 输出: web/res/cubeStyles/00..10.png
- * 用法: node tools/gen_cube_styles.mjs  (需要游戏安装目录存在)
+ * gen_cube_styles.cjs — 从游戏 Cube.baf 和 spiketrap.baf 提取主题方块与尖刺的 PNG。
+ * 输出: web/res/cubeStyles/00..10.png 和 spiketrap.png
+ * 用法: node tools/gen_cube_styles.cjs  (需要游戏安装目录存在)
  */
 "use strict";
 const fs = require("fs");
@@ -21,4 +21,9 @@ for (let i = 0; i < ddsBuffers.length; i++) {
   fs.writeFileSync(path.join(OUT, hex + ".png"), encodePng(dec.rgba, dec.width, dec.height));
   n++;
 }
-console.log(`cube styles: ${n} frames (${header.frameCount} in header) -> ${OUT}`);
+const spike = readBaf(fs.readFileSync(path.join(GAME_DIR, "spiketrap.baf")));
+const restingSpikes = decodeDds(spike.ddsBuffers[0]);
+fs.writeFileSync(path.join(OUT, "spiketrap.png"),
+  encodePng(restingSpikes.rgba, restingSpikes.width, restingSpikes.height));
+
+console.log(`cube styles: ${n} frames (${header.frameCount} in header) + spike overlay -> ${OUT}`);

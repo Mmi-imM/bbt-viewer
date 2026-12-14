@@ -9,6 +9,7 @@ const F = window.BBTFormat;
 const ED = window.BBTEditor;
 const NAMES = window.BBT_BLOCK_NAMES || {};
 const ASSETS = window.BBT_ASSETS || { sky: [], bg: [], sbg: [], gameModes: [] };
+const PARTS = window.BBTBlockParts;
 const ANIM = window.BBTAnim;   // P5 动画层:离线横条贴图 + 全局时钟(js/anim.js)
 const CELL_W = 40;           // 单元格基准宽(游戏内格子宽高比 1.25:1)
 const CELL_H = 32;           // 单元格基准高
@@ -397,6 +398,7 @@ function getBg(path) {
 
 // ---------- 主题:方块样式(Cube.baf 17 帧)/ 方块配色 / 天空渐变 ----------
 const CUBE_STYLE_COUNT = 17;
+const FIRST_FIXED_COLOUR_STYLE = 0x09;
 const cubeCache = new Map();     // style -> {img, state}
 let themeVersion = 0;            // 任一主题贴图就绪时递增(让地图缓存重建)
 function getCubeStyle(style) {
@@ -418,6 +420,36 @@ const THEME_ID_COLOUR2 = new Set([0x08, 0x0A, 0x1C, 0x1E, 0x20]);
 // 带内容物的砖:叠加游戏里的宝石/草莓贴图。
 const THEME_CONTENT = { 0x1D: 0x81, 0x1E: 0x81, 0x1F: 0x83, 0x20: 0x83 };
 
+// 每个方向有两种配色。布局坐标相对于立方体贴图,角度以原图尖端朝上为基准。
+const SPIKE_FACES = {
+  47: { x: 0.52, y: 0.08, turns: 0, length: 0.13 },
+  49: { x: 0.94, y: 0.47, turns: 1, length: 0.13 },
+  51: { x: -0.018, y: 0.57, turns: -1, length: 0.15, behindCube: true },
+  53: { x: 0.46, y: 1.015, turns: 2, length: 0.10 },
+};
+let spikeSprite;
+
+function spikeFace(id) {
+  return SPIKE_FACES[id % 2 === 0 ? id - 1 : id];
+}
+
+function drawSpikeFace(c2, face, x, y, w, h) {
+  if (!spikeSprite) {
+    spikeSprite = new Image();
+    spikeSprite.onload = () => { themeVersion++; scheduleRender(); };
+    spikeSprite.src = "res/cubeStyles/spiketrap.png";
+  }
+  if (!spikeSprite.naturalWidth) return;
+  const side = Math.abs(face.turns) === 1;
+  const width = 0.48 * (side ? h : w);
+  const height = face.length * (side ? w : h);
+  c2.save();
+  c2.translate(x + face.x * w, y + face.y * h);
+  c2.rotate(face.turns * Math.PI / 2);
+  c2.drawImage(spikeSprite, -width / 2, -height / 2, width, height);
+  c2.restore();
+}
+
 // 把样式贴图按 level 配色染色后缓存(乘法混合,保留原图明暗与轮廓)。
 // 游戏里方块会再受舞台灯光照射,整体比编辑器色板亮约一倍;这里把色板色提亮后再乘,
 // 既保留立方体的明暗面,又接近游戏内的鲜艳观感(色板 00 暗红 → 游戏内的正红)。
@@ -431,13 +463,12 @@ function boostColour(hex) {
   return "#" + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1);
 }
 const tintCache = new Map();     // "style|colour" -> canvas
-function tintedCube(style, colour) {
-  style = (style >= 0 && style < CUBE_STYLE_COUNT) ? style : 0;
-  colour = colour || "#ffffff";
+function cubeTexture(style, colour) {
   const key = style + "|" + colour;
   if (tintCache.has(key)) return tintCache.get(key);
   const s = getCubeStyle(style);
   if (s.state !== "ok") return null;
+  if (colour === null) return s.img;
   const w = s.img.naturalWidth || 128, h = s.img.naturalHeight || 128;
   const cv = document.createElement("canvas");
   cv.width = w; cv.height = h;
@@ -451,6 +482,17 @@ function tintedCube(style, colour) {
   c.globalCompositeOperation = "source-over";
   tintCache.set(key, cv);
   return cv;
+}
+
+function partsTheme(lv) {
+  const raw = lv.params[1];
+  const style = raw >= 0 && raw < CUBE_STYLE_COUNT ? raw : 0;
+  const colours = [themeColourFor(7, lv), themeColourFor(8, lv)];
+  return {
+    style,
+    colours: colours.map(boostColour),
+    textures: colours.map(colour => cubeTexture(style, style >= FIRST_FIXED_COLOUR_STYLE ? null : colour)),
+  };
 }
 
 function themeColourFor(id, lv) {
@@ -569,18 +611,29 @@ function drawCube3d(c2, id, sx, sy, cw, chh) {
 
 // 画一个主题方块(含内容物叠加)。返回 true 表示已画。
 function drawThemeCube(c2, id, lv, sx, sy, cw, chh, withContent = true) {
-  if (!lv || !THEME_IDS.has(id)) return false;
-  const colour = themeColourFor(id, lv);
-  const cv = tintedCube(lv.params[1], colour);
-  if (!cv) return false;
-  const mg = cubeMargins(lv.params[1]);
+  const face = spikeFace(id);
+  if (!lv || (!THEME_IDS.has(id) && !face)) return false;
+  const baseId = face ? (id % 2 === 0 ? 8 : 7) : id;
+  const styleParam = lv.params[1];
+  const style = (styleParam >= 0 && styleParam < CUBE_STYLE_COUNT) ? styleParam : 0;
+  // 09–10 的游戏贴图自带颜色，00–08 使用关卡配色。
+  const colour = style >= FIRST_FIXED_COLOUR_STYLE ? null : themeColourFor(baseId, lv);
+  const texture = cubeTexture(style, colour);
+  if (!texture) return false;
+  const mg = cubeMargins(style);
   const r = cubeDrawRect(mg, cw, chh);
-  const sh = shadowOf(lv.params[1] + "|" + colour, cv);
+  const sh = shadowOf(style + "|" + colour, texture);
   if (sh) {
     const g = 0.10;
     c2.drawImage(sh, sx + r.dx - r.dw * g / 2, sy + r.dy - r.dh * g / 2, r.dw * (1 + g), r.dh * (1 + g));
   }
-  c2.drawImage(cv, sx + r.dx, sy + r.dy, r.dw, r.dh);
+  // 左侧面被正面挡住，只在轮廓外露出尖端。
+  if (face?.behindCube) {
+    const leftEdge = (mg?.l || 0) * r.dw;
+    drawSpikeFace(c2, face, sx + r.dx + leftEdge, sy + r.dy, r.dw, r.dh);
+  }
+  c2.drawImage(texture, sx + r.dx, sy + r.dy, r.dw, r.dh);
+  if (face && !face.behindCube) drawSpikeFace(c2, face, sx + r.dx, sy + r.dy, r.dw, r.dh);
   const content = withContent ? THEME_CONTENT[id] : null;
   if (content) {
     // 内容物贴图和方块同为 50x40 整格精灵,按整格铺满即可复现游戏里的比例
@@ -621,11 +674,14 @@ function drawCellSprite(c2, id, sx, sy, cw, chh, lv = currentLevel()) {
     const base = getSprite(CP_BASE_ID);
     if (!drawThemeCube(c2, CP_BASE_ID, lv, sx, sy, cw, chh) && base && base.state === "ok")
       c2.drawImage(base.img, sx, sy, cw, chh);
+    if (lv && PARTS.draw(c2, id, sx, sy, cw, chh, partsTheme(lv), performance.now(), ANIM)) return base;
     const flag = getSprite(id);
     if (flag && flag.state === "ok") c2.drawImage(flag.img, sx, sy - chh, cw, chh);
     return base;
   }
   id = blinkDisplayId(id);
+  if (lv && PARTS.has(id) && PARTS.draw(c2, id, sx, sy, cw, chh, partsTheme(lv), performance.now(), ANIM))
+    return { state: "ok" };
   const yOff = isSpringId(id) ? chh / 2 : 0;
   const e = animEntryFor(id);
   if (e) {
@@ -1206,7 +1262,9 @@ function visibleAnimatedCells(lv, rect) {
   return false;
 }
 if (ANIM) ANIM.subscribe((t) => {
-  if (visibleAnimatedCells(currentLevel(), canvasRect())) scheduleRender();
+  const lv = currentLevel();
+  if (lv && (partFrameKey(lv, t) !== mapCache.partsKey || visibleAnimatedCells(lv, canvasRect())))
+    scheduleRender();
 });
 
 let cachedRect = null;             // 每帧缓存 canvas 位置(避免 mousemove 强制回流)
@@ -1223,28 +1281,45 @@ const mapCache = {
   canvas: document.createElement("canvas"),
   ctx: null,
   key: "",                // 内容指纹:相机+关卡+网格版本+资源就绪度
+  partsKey: "",           // 分层贴图动画帧
   lvRef: null,            // 缓存对应的关卡对象
   gridVer: -1,            // 网格版本(loadLevel/mutate 时递增)
   ready: 0,               // 贴图就绪计数(资源异步加载完后需重绘)
 };
 mapCache.ctx = mapCache.canvas.getContext("2d");
 
+PARTS.onLoad(() => { themeVersion++; scheduleRender(); });
+
+let partsGroups = { level: null, version: -1, values: new Set() };
 let gridVersion = 0;      // 全局:任何影响像素的改动都递增
 function bumpGrid() { gridVersion++; scheduleStatsUpdate(); }
 
 function invalidateMapCache() { bumpGrid(); }
 
+function partFrameKey(lv, time) {
+  if (partsGroups.level !== lv || partsGroups.version !== gridVersion) {
+    const groups = new Set();
+    for (const id of lv.grid) {
+      const group = PARTS.animationGroup(id);
+      if (group) groups.add(group);
+    }
+    partsGroups = { level: lv, version: gridVersion, values: groups };
+  }
+  return PARTS.frameKey(partsGroups.values, time, ANIM);
+}
+
 // 把天空/背景/方块画进离屏画布(只在缓存失效时执行一次)
-function buildMapCache(lv, rect) {
+function buildMapCache(lv, rect, time, partsKey) {
   const { x, y, scale } = state.cam;
   const pad = topPad();
   const dpr = window.devicePixelRatio || 1;
   const cw = CELL_W * scale, chh = CELL_H * scale;
   const lw = lv.w * CELL_W, lh = lv.h * CELL_H;
-  const c0 = clamp(Math.floor(x / CELL_W), 0, lv.w - 1);
-  const r0 = clamp(Math.floor(y / CELL_H), 0, lv.h - 1);
-  const c1 = clamp(Math.ceil((x + rect.width / scale) / CELL_W), 0, lv.w - 1);
-  const r1 = clamp(Math.ceil((y + rect.height / scale) / CELL_H), 0, lv.h - 1);
+  // 多格素材的边缘可能从相邻的格子伸入视口。
+  const c0 = clamp(Math.floor(x / CELL_W) - 1, 0, lv.w - 1);
+  const r0 = clamp(Math.floor(y / CELL_H) - 1, 0, lv.h - 1);
+  const c1 = clamp(Math.ceil((x + rect.width / scale) / CELL_W) + 1, 0, lv.w - 1);
+  const r1 = clamp(Math.ceil((y + rect.height / scale) / CELL_H) + 1, 0, lv.h - 1);
 
   const mc = mapCache.canvas, mctx = mapCache.ctx;
   const W = Math.max(1, Math.round(rect.width * dpr));
@@ -1293,6 +1368,8 @@ function buildMapCache(lv, rect) {
     if (sbg && sbg.state === "ok") mctx.drawImage(sbg.img, lx, ly, lws, lhs);
   }
 
+  const theme = partsTheme(lv);
+  const drawnParts = new Set();
   // 4) 方块
   // 4a) 主题立方体:叠压规则 = 上方的压住下方、右边的压住左边
   //     → 从下往上、从左往右画(后画的在上面)
@@ -1312,7 +1389,16 @@ function buildMapCache(lv, rect) {
       }
       const did = blinkDisplayId(id);
       if (!did) continue;   // P5.2 假砖 27/28 闪烁目标态 = Air(getSprite(0)=null)
+      if (PARTS.draw(mctx, did, sx, sy, cw, chh, theme, time, ANIM)) {
+        drawnParts.add(rowOff + c);
+        continue;
+      }
       if (drawThemeCube(mctx, did, lv, sx, sy, cw, chh, false)) continue;
+      if (spikeFace(did)) {
+        const fallback = getSprite(did);
+        if (fallback.state === "ok") mctx.drawImage(fallback.img, sx, sy, cw, chh);
+        continue;
+      }
       // 有立体贴图的方块:动画层没接管时按立方体铺格子
       const ae = animEntryFor(did);
       const animOn = ae && animSheetOk(ae) && !ae.over;
@@ -1328,9 +1414,10 @@ function buildMapCache(lv, rect) {
       const id = lv.grid[rowOff + c];
       if (!id) continue;
       const sx = (c * CELL_W - x) * scale;
-      if (isCheckpointId(id)) continue;
+      if (isCheckpointId(id) || drawnParts.has(rowOff + c)) continue;
       const did = blinkDisplayId(id);
       if (!did) continue;
+      if (spikeFace(did)) continue;
       if (THEME_IDS.has(did) || (window.BBT_SPRITE3D && window.BBT_SPRITE3D[did])) {
         const content = THEME_CONTENT[did];
         if (content) {
@@ -1364,6 +1451,7 @@ function buildMapCache(lv, rect) {
       if (!isCheckpointId(id)) continue;
       if (r - 1 < r0) continue;
       const sx = (c * CELL_W - x) * scale;
+      if (PARTS.draw(mctx, id, sx, sy + chh, cw, chh, theme, time, ANIM)) continue;
       const s = getSprite(id);
       if (s.state === "ok") mctx.drawImage(s.img, sx, sy, cw, chh);
     }
@@ -1386,6 +1474,7 @@ function buildMapCache(lv, rect) {
   mctx.strokeRect(lx + 0.5, ly + 0.5, lws - 1, lhs - 1);
 
   mapCache.key = cacheKey(lv, rect);
+  mapCache.partsKey = partsKey;
   mapCache.lvRef = lv;
   mapCache.gridVer = gridVersion;
 }
@@ -1420,7 +1509,10 @@ function render() {
   if (!lv) return;
 
   // 静态层(天空/背景/方块):命中缓存则整张贴图,否则重建一次
-  if (mapCache.key !== cacheKey(lv, rect) || mapCache.lvRef !== lv) buildMapCache(lv, rect);
+  const time = performance.now();
+  const partsKey = partFrameKey(lv, time);
+  if (mapCache.key !== cacheKey(lv, rect) || mapCache.lvRef !== lv || mapCache.partsKey !== partsKey)
+    buildMapCache(lv, rect, time, partsKey);
   ctx.drawImage(mapCache.canvas, 0, 0, mapCache.canvas.width, mapCache.canvas.height,
     0, 0, rect.width, rect.height);
 

@@ -74,7 +74,8 @@ BattleBlock Theater 自制地图(Steam 存档文件夹内的无扩展名地图�
 - `gen_blocks.mjs` — 生成 `web/js/blocks.js`(方块元数据;素材表来自 JoshuaBragg table.html,MIT)
 - `assets_gen.py` — 生成 `web/js/assets.js`(色板 + 关卡/主题背景映射)
 - `baf.js` — Node 侧 BAF 容器解析(zlib + DDS/DXT5 → PNG),离线出图用
-- `gen_cube_styles.cjs` — 从游戏 `Cube.baf` 导出 17 种方块样式到 `web/res/cubeStyles/`
+- `gen_cube_styles.cjs` — 从游戏 `Cube.baf` 和 `spiketrap.baf` 导出 17 种方块样式及尖刺叠层到 `web/res/cubeStyles/`
+- `gen_block_parts.cjs` — 从游戏 BAF 提取分层方块和动画帧。运行 `node tools/gen_block_parts.cjs [AnimFiles 路径]` 会生成 `web/res/block-parts.png` 和对应的帧索引。
 - `gen_block3d.cjs` — 从游戏各 `*.baf` 导出 128×128 立体方块到 `web/res/block3d/` 并生成
   `web/js/block3d.js`;单帧块(冰/岩浆/炸弹/王座/史莱姆/云/木头/激光/点击块)直接取帧。
   分层块(风扇、可移动块、传送门)的初始状态合成效果不理想,暂时回到原平面图标(`COMPOSITES` 留空,以后可再加)
