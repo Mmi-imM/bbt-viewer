@@ -672,14 +672,17 @@ const isSpringId = (id) => id >= 100 && id <= 105;
 
 // 贴图略超出格子边缘，格子中心、地图布局和编辑坐标保持一致。
 function tilePaintMetrics(cw, chh) {
-  const extra = 0.05;
+  const extraX = 0.08;
+  const extraY = 0.05;
   return {
-    width: cw * (1 + extra),
-    height: chh * (1 + extra),
-    insetX: cw * extra / 2,
-    insetY: chh * extra / 2,
+    width: cw * (1 + extraX),
+    height: chh * (1 + extraY),
+    insetX: cw * extraX / 2,
+    insetY: chh * extraY / 2,
   };
 }
+
+function isWaterId(id) { return id === 11 || id === 12; }
 
 function drawCellSprite(c2, id, sx, sy, cw, chh, lv = currentLevel()) {
   const cellHeight = chh;
@@ -1408,7 +1411,15 @@ function buildMapCache(lv, rect, time, partsKey) {
       }
       const did = blinkDisplayId(id);
       if (!did) continue;   // P5.2 假砖 27/28 闪烁目标态 = Air(getSprite(0)=null)
-      if (PARTS.draw(mctx, did, sx, sy, width, height, theme, time, ANIM)) {
+      let waterJoin;
+      if (isWaterId(did)) {
+        waterJoin = {
+          left: c > 0 && isWaterId(lv.grid[rowOff + c - 1]),
+          right: c + 1 < lv.w && isWaterId(lv.grid[rowOff + c + 1]),
+          pitch: cw,
+        };
+      }
+      if (PARTS.draw(mctx, did, sx, sy, width, height, theme, time, ANIM, waterJoin)) {
         drawnParts.add(rowOff + c);
         continue;
       }

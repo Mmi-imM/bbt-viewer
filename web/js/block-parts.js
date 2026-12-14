@@ -79,7 +79,7 @@ window.BBTBlockParts = (() => {
       ctx.drawImage(tintBuffer, ...crop.map(value => value * scale), x, y, w, h);
     } else ctx.drawImage(tintBuffer, x, y, w, h);
   }
-  function draw(ctx, id, x, y, w, h, theme, time, anim) {
+  function draw(ctx, id, x, y, w, h, theme, time, anim, waterJoin) {
     const sprite = sprites.get(id);
     if (!sprite || !ready()) return false;
     const [name, variant] = sprite;
@@ -112,7 +112,7 @@ window.BBTBlockParts = (() => {
       ctx.scale(w / 68, h / 56);
       ctx.translate(-43, -46);
     }
-    painters[name](ctx, variant, { base, colours, style, frame, teamCube });
+    painters[name](ctx, variant, { base, colours, style, frame, teamCube, waterJoin, paintWidth: w });
     ctx.restore();
     return true;
   }
@@ -136,6 +136,32 @@ window.BBTBlockParts = (() => {
       ctx.restore();
     }
     const waveContours = [[14,7,2,1,4,7,9,10,9,8,7],[17,7,1,1,6,12,14,15,13,11,9],[12,3,1,5,11,14,15,15,14,13,10],[10,2,2,5,9,14,13,12,11,6,2],[9,6,10,13,12,11,8,6,5,3,1],[17,8,6,5,3,3,5,8,10,10,9],[23,7,2,1,4,9,13,16,20,20,19]];
+  function drawJoinedWater(ctx, contour, trim, join, pitch) {
+    const start = join.left ? 41 : 42;
+    const end = join.right ? 42 + pitch + 1 : 107;
+    const wave = (y, amplitude) => contour.map((depth, index) => {
+      const fraction = index / (contour.length - 1);
+      const isSeam = (index === 0 && join.left) || (index === contour.length - 1 && join.right);
+      return [start + (end - start) * fraction, y + (isSeam ? 8 : depth) * amplitude];
+    });
+    const top = wave(38, 0.17);
+    if (!join.left) top[0][1] += 4;
+    const surface = wave(50, 0.13);
+    const lowerWave = wave(75, -0.25);
+    if (!join.right) {
+      metalFace(ctx, [[106, top.at(-1)[1]], [120, 38], [120, 79], [106, 88]], "#858789");
+      ctx.save();
+      ctx.translate(106, 85);
+      ctx.transform(1, -0.52, 0, 1, 0, 0);
+      tinted(ctx, "waterBase", trim, 0, 0, 14, 9, [1, 55, 62, 22]);
+      ctx.restore();
+    }
+    metalFace(ctx, [...top, [end, 94], [start, 94]], "#7d7f81");
+    metalFace(ctx, [...top, ...lowerWave.reverse()], "#989a9c");
+    metalFace(ctx, [...top, ...surface.reverse()], "#a3a7a8");
+    tinted(ctx, "waterBase", trim, start, 84, end - start, 11, [0, 46, 64, 34]);
+  }
+
   const painters = {
     move(ctx, i, { base }) {
       base(ctx,i);
@@ -151,10 +177,15 @@ window.BBTBlockParts = (() => {
       region(ctx,'move3',70,31,10,39,108,63,5,14);
       region(ctx,'move3',70,31,10,39,115,60,5,14);
     },
-    water(ctx, i, { colours, frame }) {
+    water(ctx, i, { colours, frame, waterJoin, paintWidth }) {
       const x=42;
       const waterFrame=frame('water');
       const contour=waveContours[waterFrame-10];
+      const trim=colours[i];
+      if (waterJoin?.left || waterJoin?.right) {
+        drawJoinedWater(ctx, contour, trim, waterJoin, 78 * waterJoin.pitch / paintWidth);
+        return;
+      }
       tinted(ctx,'water17','#989a9c',x,45,78,47);
       ctx.save();
       ctx.beginPath();
@@ -169,7 +200,6 @@ window.BBTBlockParts = (() => {
       tinted(ctx,'water17','#babcbd',x,45,78,46);
       tinted(ctx,'water'+waterFrame,'#a2a6a8',x,37,78,42);
       ctx.restore();
-      const trim=colours[i];
       tinted(ctx,'waterBase',trim,x,84,65,11,[0,46,64,34]);
       ctx.save();
       ctx.translate(x+64,85);
