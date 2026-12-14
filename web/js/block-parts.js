@@ -14,7 +14,10 @@ window.BBTBlockParts = (() => {
   const sprites = new Map([
     [1, ["spawn", 0]], [6, ["exit", 0]], [9, ["move", 0]], [10, ["move", 1]],
     [11, ["water", 0]], [12, ["water", 1]], [20, ["cloud", 0]],
-    [106, ["checkpoint", 0]], [107, ["checkpoint", 1]]
+    [106, ["checkpoint", 0]], [107, ["checkpoint", 1]],
+    [192, ["teamSpawn", 0]], [193, ["teamSpawn", 1]],
+    [196, ["triggerButton", 0]], [197, ["triggerButton", 1]],
+    [198, ["triggerBlock", 0]], [199, ["triggerBlock", 1]]
   ]);
 
   // Directions in the game assets are ordered up, down, left, right.
@@ -80,10 +83,13 @@ window.BBTBlockParts = (() => {
     const sprite = sprites.get(id);
     if (!sprite || !ready()) return false;
     const [name, variant] = sprite;
-    const { style, colours, textures } = theme;
-    const palette = name === "fan" ? fanPalette[variant] : name === "move" ? variant : 0;
-    const needsBase = name === "move" || name === "tele" || (name === "fan" && style >= 9);
+    const { style, colours, textures, teamTexture } = theme;
+    const themed = name === "move" || name === "triggerButton" || name === "triggerBlock";
+    const palette = name === "fan" ? fanPalette[variant] : themed ? variant : 0;
+    const needsBase = themed || name === "tele" || (name === "fan" && style >= 9);
     if (needsBase && !textures[palette]) return false;
+    const teamCube = name === "teamSpawn" ? teamTexture(variant) : null;
+    if (name === "teamSpawn" && !teamCube) return false;
 
     function base(target, choice, dx = 43, dy = 34, width = 78, height = 68) {
       const texture = textures[choice];
@@ -106,7 +112,7 @@ window.BBTBlockParts = (() => {
       ctx.scale(w / 68, h / 56);
       ctx.translate(-43, -46);
     }
-    painters[name](ctx, variant, { base, colours, style, frame });
+    painters[name](ctx, variant, { base, colours, style, frame, teamCube });
     ctx.restore();
     return true;
   }
@@ -262,6 +268,20 @@ window.BBTBlockParts = (() => {
     click(ctx) {
       part(ctx,'click0',43,34,78,68);
       part(ctx,'click2',45,49,75,50);
+    },
+    teamSpawn(ctx, team, { teamCube }) {
+      ctx.drawImage(teamCube, 43, 34, 78, 68);
+      part(ctx, "teamNumber" + team, 61, 55, 23, 35);
+    },
+    triggerButton(ctx, palette, { base }) {
+      base(ctx, palette);
+      part(ctx, 'triggerButton0', 43, 34, 78, 68);
+      part(ctx, 'triggerButton1', 60, 32, 52, 19);
+      part(ctx, 'triggerButton2', 64, 26, 44, 19);
+    },
+    triggerBlock(ctx, palette, { base }) {
+      base(ctx, palette);
+      part(ctx, 'triggerBlock1', 43, 34, 78, 68);
     },
     cloud(ctx, _, { frame }) {
       const phase=frame('cloud');

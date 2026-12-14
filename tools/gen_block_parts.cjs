@@ -20,7 +20,10 @@ const groups = [
   ["cloud", "CloudBlock", [0, 1, 2, 3, 4, 5]],
   ["spawn", "Start", [0]],
   ["end", "End", [0, 4, 6]],
-  ["click", "RiddleBlock", [0, 2]]
+  ["click", "RiddleBlock", [0, 2]],
+  ["triggerButton", "JailBreak_ReleaseCube", [0, 1, 2]],
+  ["triggerBlock", "JailBreak_TriggerBlock", [1]],
+  ["teamNumber", "TeamBlock", [0, 1]]
 ];
 const width = columns * stride;
 const count = groups.reduce((total, [, , indexes]) => total + indexes.length, 0);

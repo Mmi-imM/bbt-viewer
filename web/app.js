@@ -492,6 +492,7 @@ function partsTheme(lv) {
     style,
     colours: colours.map(boostColour),
     textures: colours.map(colour => cubeTexture(style, style >= FIRST_FIXED_COLOUR_STYLE ? null : colour)),
+    teamTexture: team => cubeTexture(style, team === 0 ? null : "#663e0f"),
   };
 }
 

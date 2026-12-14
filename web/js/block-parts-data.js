@@ -43,4 +43,10 @@ window.BBT_PARTS_ATLAS = {
   end6: [2, 662],
   click0: [134, 662],
   click2: [266, 662],
+  triggerButton0: [398, 662],
+  triggerButton1: [530, 662],
+  triggerButton2: [662, 662],
+  triggerBlock1: [794, 662],
+  teamNumber0: [926, 662],
+  teamNumber1: [2, 794],
 };
